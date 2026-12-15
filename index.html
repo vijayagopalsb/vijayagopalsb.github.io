@@ -14,6 +14,10 @@
 #projects .technology{color:#496657;font-size:16px}
 @media(min-width:960px){
   #projects article,#personal article{grid-template-columns:minmax(275px,32fr) minmax(0,68fr)}
+  #projects article > div:first-child{align-self:center;text-align:center}
+  #personal article > div{display:grid;justify-items:center;text-align:center}
+  #personal article img{width:min(60%,clamp(104.4px,10.8vw,144px))}
+  #personal article h3{margin-top:6px}
 }
 #projects a{display:inline-flex;align-items:center;min-height:44px;margin-top:6px}
 #projects a:hover{color:#285d49;text-decoration-thickness:2px}
