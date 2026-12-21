@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Vijayagopal S. | Senior Technical Architect</title>
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}body{margin:0;color:#172e26;font:17px/1.65 Arial,sans-serif}header,section,footer{width:min(87%,1240px);margin:auto}header,nav,.actions,footer{display:flex;align-items:center;gap:32px}header,footer{justify-content:space-between;padding:23px 0}header,section{border-bottom:1px solid #dce2dd}a{color:inherit;text-decoration:none}a:hover,summary:hover{color:#b84930}nav,.btn,.outline{font-size:15px;font-weight:500}.btn,.outline{display:inline-flex;align-items:center;gap:10px;border-radius:30px;padding:12px 24px;background:#163e31;color:white;border:1px solid #163e31}.outline{background:white;color:#163e31}.btn:hover,.outline:hover{background:#285d49;color:white}section{padding:72px 0}small{display:flex;align-items:center;gap:8px;font:600 13px Arial;letter-spacing:1.8px;text-transform:uppercase;color:#496657}h2,h3{font:normal clamp(55px,6.6vw,96px)/1.1 Georgia;letter-spacing:-.055em;margin:23px 0 6px}p{color:#495650;margin:23px 0;max-width:54ch}.actions{gap:14px;flex-wrap:wrap;margin-top:32px}h2{font-size:clamp(38px,4vw,62px);margin:0 0 30px}h3{font-size:31px;letter-spacing:-.03em;margin:16px 0}.split{display:grid;grid-template-columns:36% 1fr;gap:6%}.split p{margin-top:0;max-width:65ch}.grid{display:grid;grid-template-columns:1fr 1fr;gap:7%}summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;padding:22px 0;font:26px Georgia}summary::-webkit-details-marker{display:none}summary:after{content:'+';margin-left:auto}details[open] summary:after{content:'−'}details{border-top:1px solid #dce2dd}details p{margin:0 0 24px}article a,footer a{text-decoration:underline;text-underline-offset:5px}footer{padding:35px 0;font-size:15px}#contact{text-align:center}#contact .actions{justify-content:center}
-@media(max-width:850px){nav{gap:16px}.split,.grid{display:block}article+article{margin-top:38px}section{padding:45px 0}header{flex-wrap:wrap;gap:14px;padding:14px 0}nav{order:3;width:100%;justify-content:space-between;font-size:14px;gap:4px}.btn,.outline{padding:11px 17px}summary{font-size:22px}footer{gap:10px;font-size:14px}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}body{margin:0;color:#172e26;font:17px/1.65 Arial,sans-serif}header,section,footer{width:min(87%,1240px);margin:auto}header,nav,.actions,footer{display:flex;align-items:center;gap:32px}header,footer{justify-content:space-between;padding:23px 0}header,section{border-bottom:1px solid #dce2dd}a{color:inherit;text-decoration:none}a:hover{color:#b84930}nav,.btn,.outline{font-size:15px;font-weight:500}.btn,.outline{display:inline-flex;align-items:center;gap:10px;border-radius:30px;padding:12px 24px;background:#163e31;color:white;border:1px solid #163e31}.outline{background:white;color:#163e31}.btn:hover,.outline:hover{background:#285d49;color:white}section{padding:72px 0}small{display:flex;align-items:center;gap:8px;font:600 13px Arial;letter-spacing:1.8px;text-transform:uppercase;color:#496657}h2,h3{font-family:Georgia;font-weight:normal;line-height:1.1;letter-spacing:-.055em;margin:23px 0 6px}p{color:#495650;margin:23px 0;max-width:54ch}.actions{gap:14px;flex-wrap:wrap;margin-top:32px}h2{margin:0 0 30px}h3{letter-spacing:-.03em;margin:16px 0}.split{display:grid;grid-template-columns:36% 1fr;gap:6%}.split p{margin-top:0;max-width:65ch}.grid{display:grid;grid-template-columns:1fr 1fr;gap:7%}article a,footer a{text-decoration:underline;text-underline-offset:5px}footer{padding:35px 0;font-size:15px}#contact{text-align:center}#contact .actions{justify-content:center}
+@media(max-width:850px){nav{gap:16px}.split,.grid{display:block}article+article{margin-top:38px}section{padding:45px 0}header{flex-wrap:wrap;gap:14px;padding:14px 0}nav{order:3;width:100%;justify-content:space-between;font-size:14px;gap:4px}.btn,.outline{padding:11px 17px}footer{gap:10px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 #projects,#personal{padding:clamp(38px,4vw,60px) 0;border:0}
 #projects{padding-bottom:0}
@@ -21,7 +21,45 @@
 }
 #projects a{display:inline-flex;align-items:center;min-height:44px;margin-top:6px}
 #projects a:hover{color:#285d49;text-decoration-thickness:2px}
-#projects a:focus-visible{outline:3px solid #285d49;outline-offset:4px}
+#experience details{--inset:32px;border-radius:14px;color:#353535;overflow-wrap:anywhere}
+#experience details+details{margin-top:12px}
+#experience details[open]{background:#f2f6f3;padding-bottom:24px}
+#experience summary{display:grid;grid-template-columns:minmax(0,1fr) auto 34px;gap:4px 24px;align-items:center;list-style:none;cursor:pointer;padding:20px var(--inset);border-radius:14px;color:#252525}
+#experience summary::-webkit-details-marker{display:none}
+#experience .company{font:normal 28px/1.25 Georgia,serif}
+#experience .job-title{grid-column:1;grid-row:2;font-size:17px;line-height:1.45}
+#experience .dates{grid-column:2;grid-row:1/3;font-size:14px;text-align:right;color:#496657}
+#experience .indicator{grid-column:3;grid-row:1/3;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#edf2ef;color:#204d3d;font:24px/1 Arial,sans-serif}
+#experience .indicator::before{content:'+'}
+#experience details[open] .indicator{background:#204d3d;color:white}
+#experience details[open] .indicator::before{content:'−'}
+#experience details > p{margin:0 var(--inset);max-width:80ch}
+#experience .practice{margin:0 var(--inset);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 4vw}
+#experience .label{display:block;margin-bottom:12px;color:#496657;font:700 13px/1.5 Arial,sans-serif;letter-spacing:.09em;text-transform:uppercase}
+#experience .practice p{margin:0 0 14px;max-width:none;color:inherit}
+#experience a{display:inline-flex;align-items:center;min-height:44px;color:#204d3d;text-decoration:underline;text-underline-offset:5px}
+#experience a:hover{color:#285d49;text-decoration-thickness:2px}
+#experience dl{display:grid;gap:16px;margin:0;font-size:16px;line-height:1.5}
+#experience dl > div{display:grid;grid-template-columns:8.5rem 1fr;gap:12px}
+#experience dt{display:flex;gap:9px;font-weight:700;align-items:flex-start}
+#experience svg{flex:none;margin-top:2px;stroke:#496657;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#experience dd{margin:0}
+@media(max-width:976px){
+  #experience .practice{grid-template-columns:1fr}
+  #experience dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+  #experience dl > div{display:block}
+  #experience dd{margin:4px 0 0 29px}
+}
+@media(max-width:599px){
+  #experience details{--inset:15px;font-size:16px}
+  #experience summary{grid-template-columns:minmax(0,1fr) 34px;column-gap:10px;padding-block:16px}
+  #experience .company{font-size:26px}
+  #experience .dates{grid-column:1;grid-row:3;text-align:left}
+  #experience .indicator{grid-column:2;grid-row:1;align-self:start}
+  #experience dl{grid-template-columns:1fr}
+}
+#experience :focus-visible,#projects a:focus-visible{outline:3px solid #285d49;outline-offset:4px}
+#experience summary:focus-visible{outline-offset:0}
 #projects h2,#personal h2{display:flex;align-items:center;gap:clamp(16px,2vw,32px);margin-bottom:24px}
 #projects h2::after,#personal h2::after{content:"";flex:1;border-top:1px solid #8daa8c}
 #personal img{display:block;width:min(75%,clamp(130.5px,13.5vw,180px));height:auto;filter:grayscale(100%)}
@@ -38,10 +76,8 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
   #contact{flex-direction:column;align-items:flex-start}
   #contact .actions{gap:10px}
 }
-@media(min-width:1024px){
-  #projects h2,#personal h2{font-size:min(4vw,42px)}
-  #contact h2{font-size:36px}
-}
+:root{--heading-size:38px}
+h1,h2,h3,h4,h5,h6,[role="heading"]{font-size:var(--heading-size)}
 header,.hero{color:#202020}
 header{position:sticky;top:0;z-index:10;background:#fff;border-color:#aeb2b5;flex-wrap:wrap;gap:8px 24px;padding:18px 0}
 header .logo{font:normal 30px/1.3 Georgia,serif;letter-spacing:-.025em;color:#252525}
@@ -56,12 +92,12 @@ header a,.hero a{display:inline-flex;align-items:center;min-height:44px}
 header a:focus-visible,.hero a:focus-visible{outline:3px solid #285d49;outline-offset:4px}
 .hero{padding:clamp(32px,4vw,58px) 0 0;border:0}
 .hero .place{font-size:clamp(13px,1.5vw,14px);letter-spacing:.14em;text-transform:uppercase}
-.hero h1,#about h2{font:normal 38px/1.15 Georgia,serif;color:#252525}
+.hero h1,#about h2,#experience h2{font-family:Georgia,serif;font-weight:normal;line-height:1.15;color:#252525}
 .hero h1{letter-spacing:-.02em;margin:18px 0 10px;text-wrap:balance}
 .hero .role{font:italic 18px/1.4 Georgia,serif;color:#454545;text-wrap:balance}
-#about{display:block;padding:clamp(36px,4vw,56px) 0}
-#about h2{display:flex;align-items:center;gap:clamp(16px,2vw,32px);margin:0 0 20px}
-#about h2::after{content:"";flex:1;border-top:1px solid #d5d5d5}
+#about,#experience{display:block;border-bottom:0;padding:clamp(36px,4vw,56px) 0}
+#about h2,#experience h2{display:flex;align-items:center;gap:clamp(16px,2vw,32px);margin:0 0 20px}
+#about h2::after,#experience h2::after{content:"";flex:1;border-top:1px solid #d5d5d5}
 #about p{width:100%;max-width:none;margin:0;color:#454545;font-size:17px;line-height:1.7}
 #about p+p{margin-top:20px}
 #about strong{font-weight:600}
@@ -84,7 +120,7 @@ header a:focus-visible,.hero a:focus-visible{outline:3px solid #285d49;outline-o
 }
 @media(max-width:540px){
   header .logo{font-size:26px}
-  .hero h1,#about h2{font-size:30px}
+  :root{--heading-size:30px}
   .hero .role,#about p{font-size:16px}
   header nav{font-size:clamp(14px,3.6vw,16px);gap:0 4px}
   .hero .actions{gap:10px}
@@ -110,11 +146,56 @@ header a:focus-visible,.hero a:focus-visible{outline:3px solid #285d49;outline-o
 <p>I believe good software architecture begins with understanding the business problem. My core expertise lies in <strong>Java and the Spring ecosystem</strong>, including Spring Boot, Spring Security, Spring Cloud and Spring WebFlux. My architectural practice encompasses <strong>Domain-Driven Design</strong> (DDD), Clean Architecture, Hexagonal Architecture, Event-Driven Architecture and Microservices. I remain actively involved in coding, architectural decisions, design reviews and mentoring engineers, with an emphasis on simplicity, maintainability and business alignment.</p>
 <p>My current interests include <strong>Data-Oriented Programming</strong> (DOP), Functional Programming, <strong>Functional Core / Imperative Shell</strong> (FC/IS), Python, FastAPI and <strong>Applied AI</strong>. I explore and validate architectural concepts through practical implementations shared on <a href="https://github.com/vijayagopalsb" target="_blank" rel="noopener noreferrer">GitHub</a>. On <a href="https://www.linkedin.com/in/vijayagopal-sb" target="_blank" rel="noopener noreferrer">LinkedIn</a>, I share technical perspectives on emerging and less frequently explored engineering subjects. Continuous learning, experimentation and knowledge sharing remain central to my professional life.</p>
 </div></section>
-<section id="experience" class="split"><h2>Experience</h2><div>
-<details open><summary>NTX Psychiatry</summary><small>Feb 2026 – Present</small><h3>Principal Consulting Architect</h3><p>I delivered a healthcare billing platform in three and a half months. The system handles patient intake, instalment plans and Stripe payments using Java 21, Spring Boot and Next.js.</p></details>
-<details><summary>Will Gibbins Connect</summary><small>Jun – Dec 2025</small><h3>Senior Technical Architect</h3><p>For PayTrack, I designed seven Spring Boot microservices and a reactive gateway. I implemented access controls for multiple tenants and circuit breakers for external integrations.</p></details>
-<details><summary>Ospyn Technologies</summary><small>Sep 2022 – Sep 2024</small><h3>Senior Technical Architect</h3><p>I led four engineers and designed a banking customer data platform. One of my favourite challenges was translating choices made on screen into database queries.</p></details>
-<details><summary>Mynute Innovations</summary><small>May 2016 – Aug 2022</small><h3>Technical Architect &amp; Founding Technical Lead</h3><p>I led a team that delivered more than 20 web platforms, including yooca.com, a business directory where visitors could explore places through 360° virtual tours.</p></details></div></section>
+<section id="experience"><h2>Experience</h2><div>
+<details name="employers" open>
+<summary><span class="company">NTX Psychiatry</span><span class="job-title">Principal Consulting Architect</span><span class="dates">Feb 2026 – Present</span><span class="indicator" aria-hidden="true"></span></summary>
+<div class="practice">
+<div>
+<strong class="label">Healthcare Practice Management Platform</strong>
+<p>A full-stack healthcare platform developed for North Texas Family Psychiatry, USA, bringing patient engagement, clinical administration and financial operations together in a single application.</p>
+<p>The platform supports callback scheduling, patient account management, invoicing, online payments, installment plans and financial reporting. It incorporates role-based access control, Stripe payment integration and automated billing workflows, demonstrating a practical approach to designing and delivering business-critical healthcare applications.</p>
+<a href="https://ntxpsychiatry.com/">Visit practice website</a>
+</div>
+<div>
+<strong class="label">Engineering highlights</strong>
+<dl>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2"/></svg>Delivery</dt><dd>I delivered the patient intake and billing system in 3½ months.</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1"/></svg>Backend</dt><dd>Java 21, Spring Boot 3.5, REST APIs and MySQL</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M6 6.5h.1M9 6.5h.1"/></svg>Frontend</dt><dd>Next.js 16, React 19, TypeScript and Tailwind CSS</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6"/></svg>Security</dt><dd>Role-based authorization and authentication</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 10h20M6 15h4"/></svg>Payments</dt><dd>Stripe integration, partial payments, installments and collections</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M7 18H6a4 4 0 0 1-1-8 7 7 0 0 1 14-1 4.5 4.5 0 0 1-1 9h-1M12 21V10m-4 4 4-4 4 4"/></svg>Deployment</dt><dd>Docker and AWS deployment configuration</dd></div>
+</dl>
+</div>
+</div>
+</details>
+<details name="employers">
+<summary><span class="company">Will Gibbins Connect</span><span class="job-title">Senior Technical Architect</span><span class="dates">Jun – Dec 2025</span><span class="indicator" aria-hidden="true"></span></summary>
+<p>For PayTrack, I designed seven Spring Boot microservices and a reactive gateway. I implemented access controls for multiple tenants and circuit breakers for external integrations.</p></details>
+<details name="employers">
+<summary><span class="company">Ospyn Technologies</span><span class="job-title">Senior Technical Architect</span><span class="dates">Sep 2022 – Sep 2024</span><span class="indicator" aria-hidden="true"></span></summary>
+<p>I led four engineers and designed a banking customer data platform. One of my favourite challenges was translating choices made on screen into database queries.</p></details>
+<details name="employers">
+<summary><span class="company">Mynute Innovations</span><span class="job-title">Technical Architect &amp; Founding Technical Lead</span><span class="dates">May 2016 – Aug 2022</span><span class="indicator" aria-hidden="true"></span></summary>
+<p>I led a team that delivered more than 20 web platforms, including yooca.com, a business directory where visitors could explore places through 360° virtual tours.</p></details></div></section>
+<script>
+document.querySelectorAll('#experience summary').forEach(summary => {
+  summary.addEventListener('click', () => {
+    const employer = summary.parentElement;
+    if (employer.open) return;
+    requestAnimationFrame(() => {
+      if (!employer.open) return;
+      const row = employer.getBoundingClientRect();
+      const top = document.querySelector('header').getBoundingClientRect().bottom + 8;
+      if (row.top < top || summary.getBoundingClientRect().bottom > innerHeight) {
+        window.scrollBy({top: row.top - top, behavior: 'instant'});
+      } else if (row.bottom > innerHeight && row.height <= innerHeight - top) {
+        window.scrollBy({top: row.bottom - innerHeight, behavior: 'instant'});
+      }
+    });
+  });
+});
+</script>
 <section id="projects"><h2>Selected projects</h2>
 <article>
 <div><h3>The Isolation Tax</h3><span class="technology">Java · ArchUnit</span></div>
