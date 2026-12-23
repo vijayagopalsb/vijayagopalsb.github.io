@@ -60,6 +60,30 @@
 }
 #experience :focus-visible,#projects a:focus-visible{outline:3px solid #285d49;outline-offset:4px}
 #experience summary:focus-visible{outline-offset:0}
+#experience .paytrack-flow{margin:16px var(--inset) 0;padding:0}
+#experience .paytrack-flow summary{display:flex;gap:10px;width:fit-content;min-height:44px;padding:0 8px;color:#204d3d;font-size:16px}
+#experience .paytrack-flow summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#experience .paytrack-flow[open] summary::after{transform:rotate(225deg)}
+#experience .paytrack-flow .hide,#experience .paytrack-flow[open] .show{display:none}
+#experience .paytrack-flow[open] .hide{display:inline}
+#experience .paytrack-flow figure{margin:12px 0 0;font-size:16px;line-height:1.5}
+.paytrack-flow .steps{display:grid;grid-template-columns:1fr 1fr 1.15fr;align-items:center;gap:48px}
+.paytrack-flow .node{position:relative;background:white;border-radius:10px;padding:16px}
+.paytrack-flow .node strong{display:block;color:#204d3d;margin-bottom:5px}
+.paytrack-flow .event::before,.paytrack-flow .event::after{content:"";position:absolute;top:50%;right:100%;width:48px;border-top:1px solid #496657}
+.paytrack-flow .event::after{left:100%;width:24px}
+.paytrack-flow .branches{display:grid;grid-auto-rows:1fr;gap:16px}
+.paytrack-flow .branches .node::before{content:"";position:absolute;right:100%;top:50%;width:23px;height:calc(50% + 8px);border:solid #496657;border-width:1px 0 0 1px}
+.paytrack-flow .branches .node:last-child::before{top:auto;bottom:50%;border-width:0 0 1px 1px;border-style:dashed}
+.paytrack-flow figcaption{margin-top:14px;color:#496657;font-style:italic}
+@media(max-width:976px){
+  .paytrack-flow .steps{grid-template-columns:1fr;gap:24px}
+  .paytrack-flow .event::before,.paytrack-flow .event::after{top:auto;bottom:100%;left:16px;width:0;height:24px;border:0;border-left:1px solid #496657}
+  .paytrack-flow .event::after{top:100%;bottom:auto;height:calc(24px + 1px)}
+  .paytrack-flow .branches{padding-left:36px}
+  .paytrack-flow .branches .node::before,.paytrack-flow .branches .node:last-child::before{width:19px;top:-1px;bottom:50%;height:auto;border-width:0 0 1px 1px}
+  .paytrack-flow .branches .node:last-child::before{top:calc(-50% - 16px)}
+}
 #projects h2,#personal h2{display:flex;align-items:center;gap:clamp(16px,2vw,32px);margin-bottom:24px}
 #projects h2::after,#personal h2::after{content:"";flex:1;border-top:1px solid #8daa8c}
 #personal img{display:block;width:min(75%,clamp(130.5px,13.5vw,180px));height:auto;filter:grayscale(100%)}
@@ -170,8 +194,39 @@ header a:focus-visible,.hero a:focus-visible{outline:3px solid #285d49;outline-o
 </div>
 </details>
 <details name="employers">
-<summary><span class="company">Will Gibbins Connect</span><span class="job-title">Senior Technical Architect</span><span class="dates">Jun – Dec 2025</span><span class="indicator" aria-hidden="true"></span></summary>
-<p>For PayTrack, I designed seven Spring Boot microservices and a reactive gateway. I implemented access controls for multiple tenants and circuit breakers for external integrations.</p></details>
+<summary><span class="company">Will Gibbins Connect</span><span class="job-title">Senior Technical Architect</span><span class="dates">Jun 2025 – Dec 2025</span><span class="indicator" aria-hidden="true"></span></summary>
+<div class="practice">
+<div>
+<strong class="label">PayTrack · Institution Management</strong>
+<p>I designed PayTrack’s Spring Boot services for identity, institution management and notifications. Users could register institutions, change their status and restore deleted records.</p>
+<p>We treated registration as complete once PayTrack saved the institution record. A background listener requested the confirmation email, so users could see the registration result without waiting for the email provider.</p>
+</div>
+<div>
+<strong class="label">Engineering highlights</strong>
+<dl>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1"/></svg>Backend</dt><dd>Java 17, Spring Boot 3.3 and MySQL</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6"/></svg>Security</dt><dd>Spring Security, role-based permissions, JWT access tokens and refresh token rotation</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg>Persistence</dt><dd>A persistence port separates registration logic from Spring Data JPA.</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M3 12h9m-4-4 4 4-4 4M14 4h6v16h-6"/></svg>Platform</dt><dd>Spring Cloud Gateway with WebFlux, Eureka and Config Server</dd></div>
+<div><dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 5l9 8 9-8"/></svg>Email</dt><dd>Spring application events, WebClient and Spring Mail</dd></div>
+</dl>
+</div>
+</div>
+<details class="paytrack-flow">
+<summary><span class="show">View registration flow</span><span class="hide">Hide registration flow</span></summary>
+<figure>
+<div class="steps">
+<div class="node"><strong>Step 1 — Save the institution</strong>The institution service commits the new record in a local database transaction.</div>
+<div class="node event"><strong>Step 2 — Publish a Spring event</strong>The application publishes an event within the same process after the save succeeds.</div>
+<div class="branches">
+<div class="node"><strong>Branch A — Registration response</strong>PayTrack can confirm registration to the caller.</div>
+<div class="node"><strong>Branch B — Background email request</strong>A listener calls the notification service over HTTP.</div>
+</div>
+</div>
+<figcaption>An email failure does not undo a completed registration.</figcaption>
+</figure>
+</details>
+</details>
 <details name="employers">
 <summary><span class="company">Ospyn Technologies</span><span class="job-title">Senior Technical Architect</span><span class="dates">Sep 2022 – Sep 2024</span><span class="indicator" aria-hidden="true"></span></summary>
 <p>I led four engineers and designed a banking customer data platform. One of my favourite challenges was translating choices made on screen into database queries.</p></details>
