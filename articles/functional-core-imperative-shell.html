@@ -1,0 +1,1976 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functional Core, Imperative Shell with Java 21 and Spring Boot | Vijayagopal S.</title>
+<meta name="description" content="A draft introduction to Functional Core, Imperative Shell with a Java 21 example separating a business rule from database access and other side effects.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../css/site.css">
+<link rel="stylesheet" href="../css/articles.css">
+</head>
+<body id="top">
+<header><a class="logo" href="../index.html#top" aria-label="Vijayagopal S. — Home">Vijayagopal S<span>.</span></a>
+<nav aria-label="Main"><a href="../index.html#about">About</a><a href="../index.html#experience">Experience</a><a href="../index.html#projects">Projects</a><a href="../index.html#articles" aria-current="page">Articles</a><a href="../index.html#personal">Beyond work</a><a href="../index.html#contact">Contact</a></nav></header>
+<main class="reading">
+<a class="back-link" href="../index.html#articles">← Back to articles</a>
+<article aria-labelledby="article-title">
+<small>Software Architecture</small>
+<h1 id="article-title">Functional Core, Imperative Shell</h1>
+<p class="article-subtitle">Separating Business Decisions from Side Effects</p>
+<p class="byline"><strong>Vijayagopal S.</strong> · Senior Technical Architect</p>
+<p class="keywords">Java 21 · Spring Boot · Functional Programming · FC/IS</p>
+<hr>
+<div class="article-layout">
+<nav aria-label="On this page" class="contents">
+<strong>On this page</strong>
+<button type="button" aria-controls="chapter-links" aria-expanded="false">On this page</button>
+<ol id="chapter-links">
+<li><a href="#introduction">Introduction</a></li>
+<li><a href="#service-classes">The Problem with Traditional Service Classes</a></li>
+<li><a href="#core-and-shell">Understanding FC/IS</a></li>
+<li><a href="#pure-functions">Pure Functions and Determinism</a></li>
+<li><a href="#side-effects">Understanding Side Effects</a></li>
+<li><a href="#java-21">A Practical Java 21 Implementation</a></li>
+<li><a href="#spring-boot">Integrating FC/IS with Spring Boot</a></li>
+<li><a href="#testing">Testing Without Infrastructure Dependencies</a></li>
+<li><a href="#trade-offs">Architectural Trade-offs and Limitations</a></li>
+<li><a href="#perspective">My Architectural Perspective</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+</ol>
+</nav>
+<div class="chapters">
+<section id="introduction">
+<h2>01. Introduction</h2>
+<p>Should this order ship for free? The answer may depend on the order total and the customer’s membership status. In Functional Core, Imperative Shell (FC/IS), the shell loads those facts and passes them to a pure function. The core returns a shipping fee, and the shell decides when to save it. You can test the pricing rule without starting Spring or connecting to a database.</p>
+</section>
+<section id="service-classes">
+<h2>02. The Problem with Traditional Service Classes</h2>
+<p>In many enterprise applications built with Java and Spring Boot, the service layer is responsible for implementing business logic and coordinating interactions with external systems.</p>
+<p>Consider a financial institution processing a gold loan application. A customer submits gold ornaments as collateral and requests a specific loan amount.</p>
+<p>The amount that can be sanctioned depends on several factors, including the assessed weight of the gold, its purity, the applicable gold rate and the lending policy in effect at the time of assessment.</p>
+<p>For this illustrative example, consider the following business requirements.</p>
+<ol>
+<li>Retrieve the customer's gold loan application.</li>
+<li>Obtain the assessed net weight and purity of the gold.</li>
+<li>Retrieve the applicable reference gold rate.</li>
+<li>Retrieve the current lending policy.</li>
+<li>Calculate the equivalent pure gold weight.</li>
+<li>Calculate the assessed collateral value.</li>
+<li>Determine the maximum permissible loan amount.</li>
+<li>Compare the requested amount with the permissible amount.</li>
+<li>Record the lending decision.</li>
+<li>Notify the customer of the decision.</li>
+</ol>
+<p>A conventional Spring Boot service implementation might look like this.</p>
+<figure>
+<pre tabindex="0" aria-label="Java example of a gold loan assessment service"><code>@Service
+public class GoldLoanAssessmentService {
+
+    public LendingDecision assess(Long applicationId) {
+
+        LoanApplication application =
+            applicationRepository.findById(applicationId)
+                .orElseThrow();
+
+        GoldAssessment assessment =
+            appraisalService.fetchAssessment(applicationId);
+
+        BigDecimal referenceRate =
+            goldRateProvider.currentRatePerGram();
+
+        LendingPolicy policy =
+            policyRepository.currentPolicy();
+
+        BigDecimal pureGoldWeight =
+            assessment.netWeightInGrams()
+                .multiply(assessment.purityRatio());
+
+        BigDecimal collateralValue =
+            pureGoldWeight.multiply(referenceRate);
+
+        BigDecimal lendingCeiling =
+            collateralValue.multiply(policy.ltvRatio())
+                .setScale(2, RoundingMode.DOWN);
+
+        BigDecimal requestedAmount =
+            application.requestedAmount();
+
+        LendingDecision decision;
+
+        if (requestedAmount.compareTo(lendingCeiling) &lt;= 0) {
+
+            decision = LendingDecision.approved(
+                applicationId,
+                requestedAmount,
+                lendingCeiling
+            );
+
+        } else {
+
+            decision = LendingDecision.referredForReview(
+                applicationId,
+                requestedAmount,
+                lendingCeiling
+            );
+        }
+
+        decisionRepository.save(decision);
+
+        customerNotifier.notifyDecision(
+            application.customerId(),
+            decision
+        );
+
+        return decision;
+    }
+}</code></pre>
+<figcaption>An illustrative service implementation. Dependency declarations, constructor injection, supporting domain types, input validation, transaction management and exception handling have been omitted for brevity.</figcaption>
+</figure>
+<h3>An illustrative business scenario</h3>
+<p>Consider a hypothetical gold loan application with the following assessment details.</p>
+<table aria-label="Gold loan assessment details">
+<thead>
+<tr><th scope="col">Assessment parameter</th><th scope="col">Value</th></tr>
+</thead>
+<tbody>
+<tr><td>Net gold weight</td><td>20 grams</td></tr>
+<tr><td>Assessed purity</td><td>91.6%</td></tr>
+<tr><td>Reference rate for pure gold</td><td>₹8,000 per gram</td></tr>
+<tr><td>Applicable LTV ratio</td><td>70%</td></tr>
+<tr><td>Requested loan amount</td><td>₹1,10,000</td></tr>
+</tbody>
+</table>
+<dl class="assessment">
+<dt>Equivalent pure gold weight</dt>
+<dd>20 × 0.916 = 18.32 grams</dd>
+<dt>Assessed collateral value</dt>
+<dd>18.32 × ₹8,000 = ₹1,46,560</dd>
+<dt>Maximum permissible loan amount</dt>
+<dd>₹1,46,560 × 0.70 = ₹1,02,592</dd>
+<dt>Requested loan amount</dt>
+<dd>₹1,10,000</dd>
+<dt>Amount exceeding the lending ceiling</dt>
+<dd>₹1,10,000 − ₹1,02,592 = ₹7,408</dd>
+<dt>Decision</dt>
+<dd>Referred for manual review</dd>
+</dl>
+<p>Under the simplified lending policy used in this example, the requested amount exceeds the permissible lending ceiling by ₹7,408. The application is therefore referred for manual review.</p>
+<p class="example-note">All monetary values, lending ratios and decision rules are hypothetical and are used exclusively to illustrate software design concepts. They do not represent actual lending policies, market rates or regulatory requirements.</p>
+<h3>Where does the complexity begin?</h3>
+<p>At first glance, the implementation appears straightforward. The sequence of operations closely follows the business workflow.</p>
+<p>However, a closer examination reveals that the service method combines two fundamentally different responsibilities.</p>
+<table aria-label="Responsibilities of GoldLoanAssessmentService">
+<thead>
+<tr><th scope="col">Business Decisions and Calculations</th><th scope="col">Infrastructure Interactions</th></tr>
+</thead>
+<tbody>
+<tr><td>Pure gold weight calculation</td><td>Loan application retrieval</td></tr>
+<tr><td>Collateral valuation</td><td>Gold assessment retrieval</td></tr>
+<tr><td>Lending ceiling calculation</td><td>Reference rate retrieval</td></tr>
+<tr><td>Rounding policy</td><td>Lending policy retrieval</td></tr>
+<tr><td>Requested amount evaluation</td><td>Decision persistence</td></tr>
+<tr><td>Approval or manual review</td><td>Customer notification</td></tr>
+</tbody>
+</table>
+<h3>Why does this matter?</h3>
+<p>Suppose I want to verify whether a loan application should be referred for manual review when the requested amount exceeds the lending ceiling by just one paisa.</p>
+<p>The decision itself can be evaluated using a small set of explicitly supplied values.</p>
+<p>However, testing this behaviour through the existing service method requires me to account for repositories, valuation services, policy providers, persistence and customer notifications.</p>
+<p>Even with mocking frameworks such as Mockito, the test must accommodate dependencies that have little relevance to the business decision being verified.</p>
+<p>As business rules evolve, this coupling can introduce several challenges.</p>
+<ul>
+<li>Increased unit testing complexity.</li>
+<li>Difficulty isolating individual business rules.</li>
+<li>Additional maintenance effort when dependencies change.</li>
+<li>Reduced reusability of lending calculations.</li>
+<li>Difficulty reproducing historical business decisions.</li>
+<li>Increased risk of unintended behavioural changes.</li>
+</ul>
+<h3>Can we reproduce the same decision six months later?</h3>
+<p>Consider a customer who questions a lending decision six months after the original assessment.</p>
+<p>By that time, the reference gold rate may have changed. The lending policy may have been revised. Even the calculation rules may have evolved.</p>
+<p>Executing the same service method again could produce a different result because it retrieves the current external values.</p>
+<p>The original decision may have been entirely correct. The challenge is demonstrating how that decision was reached under the conditions that existed at the time.</p>
+<p>To reproduce the original assessment reliably, we would need to preserve the relevant historical inputs and the applicable version of the decision logic.</p>
+<ul>
+<li>Original loan request.</li>
+<li>Assessed net gold weight.</li>
+<li>Assessed purity ratio.</li>
+<li>Reference gold rate at the time of assessment.</li>
+<li>Applicable lending policy and its version.</li>
+<li>Calculation and rounding rules.</li>
+<li>Version of the decision logic.</li>
+<li>Original decision and supporting reasons.</li>
+</ul>
+<p>This introduces an important architectural consideration for financial applications. Business decisions should be designed so that they can be evaluated independently, explained clearly and, where required, reproduced using the original inputs and rules.</p>
+<p class="example-note">Historical decision replay also requires appropriate snapshot persistence and version management. FC/IS alone does not guarantee historical reproducibility.</p>
+<h3>An architectural observation</h3>
+<p>In my view, the service layer remains a natural place to coordinate an application workflow. The architectural question is whether every business calculation and decision needs to be implemented within that workflow.</p>
+<blockquote>“If a lending decision can be determined entirely from a supplied set of facts and business rules, why should the decision-making logic depend on a database, an external service or an application framework?”</blockquote>
+<p>The ability to separate business decisions from the mechanisms responsible for retrieving data and executing side effects forms the basis of the architectural pattern known as <strong>Functional Core, Imperative Shell (FC/IS)</strong>.</p>
+</section>
+<section id="core-and-shell">
+<h2>03. Understanding Functional Core, Imperative Shell</h2>
+<p>In the previous section, we examined a gold loan assessment service responsible for retrieving data, performing financial calculations, determining a lending decision, persisting the outcome and notifying the customer.</p>
+<p>Each of these responsibilities is necessary for the application to fulfil its business purpose.</p>
+<p>However, they have different characteristics.</p>
+<p>Calculating the equivalent pure gold weight requires a set of numerical inputs. Retrieving the current gold rate requires interaction with an external system.</p>
+<p>Determining whether a loan application should be approved requires an evaluation of business rules. Recording that decision requires interaction with a persistence mechanism.</p>
+<p>Recognising this distinction gives us an opportunity to organise the application differently.</p>
+<p>Functional Core, Imperative Shell (FC/IS) is an architectural pattern that separates business calculations and decisions from the operations that interact with the outside world.</p>
+<p>The pattern, popularised by Gary Bernhardt, combines principles of functional programming with the practical requirements of imperative application development.</p>
+<p>It organises responsibilities into two complementary parts.</p>
+<ol>
+<li><strong>Functional Core</strong> — Responsible for calculations, business rules and decisions.</li>
+<li><strong>Imperative Shell</strong> — Responsible for obtaining inputs, coordinating execution and performing side effects.</li>
+</ol>
+<h3>The Functional Core</h3>
+<p>The Functional Core contains the business logic that can be evaluated using explicitly supplied inputs.</p>
+<p>It receives the information required to make a decision, applies the relevant business rules and returns a result.</p>
+<p>It has no responsibility for retrieving that information from a database, communicating with an external service or persisting the resulting decision.</p>
+<p>Returning to our gold loan assessment example, the Functional Core would be responsible for the following operations.</p>
+<ul>
+<li>Calculating the equivalent pure gold weight.</li>
+<li>Calculating the assessed collateral value.</li>
+<li>Applying the applicable Loan-to-Value ratio.</li>
+<li>Determining the maximum permissible loan amount.</li>
+<li>Applying the defined rounding rules.</li>
+<li>Comparing the requested amount with the lending ceiling.</li>
+<li>Determining whether the application qualifies for approval or requires manual review.</li>
+<li>Returning the decision and its supporting reasons.</li>
+</ul>
+<p>All the information required to perform these operations can be supplied to the Functional Core as input data.</p>
+<p>The core does not need to know whether the gold rate originated from a REST API, a database, a historical record or a manually supplied test value.</p>
+<p>From its perspective, the gold rate is simply a value required to perform a business calculation.</p>
+<blockquote>“The Functional Core is concerned with what the business decision should be, given a particular set of facts and rules.”</blockquote>
+<h3>The Imperative Shell</h3>
+<p>Enterprise applications operate in an environment where information must be retrieved, decisions must be recorded and external systems must be notified.</p>
+<p>These operations involve interactions with resources outside the immediate calculation.</p>
+<p>The Imperative Shell is responsible for coordinating these interactions.</p>
+<p>In our gold loan assessment example, the Imperative Shell would perform the following operations.</p>
+<ul>
+<li>Retrieve the loan application from the database.</li>
+<li>Obtain the assessed weight and purity of the gold.</li>
+<li>Retrieve the applicable reference gold rate.</li>
+<li>Retrieve the applicable lending policy and its version.</li>
+<li>Prepare the input data required by the Functional Core.</li>
+<li>Invoke the Functional Core.</li>
+<li>Receive the lending decision.</li>
+<li>Persist the decision and its assessment snapshot.</li>
+<li>Coordinate customer notification.</li>
+<li>Handle infrastructure failures and recovery operations.</li>
+</ul>
+<p>The shell may contain application-level control flow, transaction boundaries, exception handling and integration-specific logic.</p>
+<p>Wherever practical, business decisions remain within the Functional Core, allowing the shell to concentrate on execution and coordination.</p>
+<blockquote>“The Imperative Shell is responsible for obtaining the facts, invoking the decision-making logic and carrying out the resulting actions.”</blockquote>
+<h3>Understanding the architectural boundary</h3>
+<p>The distinction becomes clearer when we examine how information moves through the application.</p>
+<p>The Imperative Shell collects the required facts and passes them to the Functional Core. The core evaluates those facts and returns a business decision.</p>
+<p>The shell then coordinates the operations required to act upon that decision.</p>
+<figure class="loan-flow" aria-labelledby="flow-title" aria-describedby="flow-description">
+<strong id="flow-title">Gold Loan Assessment — Functional Core, Imperative Shell</strong>
+<p id="flow-description">The arrows show data flow between the core and two phases of the same shell. Only the shell accesses external systems.</p>
+<div class="phase">
+<div><strong>Imperative Shell</strong>Collect the required facts</div>
+<ul>
+<li>Loan application</li>
+<li>Gold assessment</li>
+<li>Reference gold rate</li>
+<li>Lending policy</li>
+</ul>
+</div>
+<div class="transfer"><span aria-hidden="true">↓</span> Explicit input data</div>
+<div class="phase core">
+<div><strong>Functional Core</strong>Evaluate business rules</div>
+<ul>
+<li>Calculate pure gold weight</li>
+<li>Determine collateral value</li>
+<li>Calculate lending ceiling</li>
+<li>Evaluate requested amount</li>
+<li>Produce lending decision</li>
+</ul>
+<em>Pure calculations · Deterministic decisions</em>
+</div>
+<div class="transfer"><span aria-hidden="true">↓</span> Decision and supporting reasons</div>
+<div class="phase">
+<div><strong>Imperative Shell</strong>Execute the resulting actions</div>
+<ul>
+<li>Persist decision</li>
+<li>Preserve assessment snapshot</li>
+<li>Coordinate notification</li>
+<li>Handle infrastructure failures</li>
+</ul>
+</div>
+<figcaption>Functional Core, Imperative Shell applied to a gold loan assessment workflow.</figcaption>
+</figure>
+<h3>Applying the same business scenario</h3>
+<p>Let us revisit the assessment introduced in the previous section.</p>
+<p>The Imperative Shell retrieves the following information and supplies it to the Functional Core.</p>
+<table aria-label="Gold loan assessment inputs">
+<thead><tr><th scope="col">Input</th><th scope="col">Supplied value</th></tr></thead>
+<tbody>
+<tr><td>Net gold weight</td><td>20 grams</td></tr>
+<tr><td>Assessed purity</td><td>91.6%</td></tr>
+<tr><td>Reference rate for pure gold</td><td>₹8,000 per gram</td></tr>
+<tr><td>Applicable LTV ratio</td><td>70%</td></tr>
+<tr><td>Requested loan amount</td><td>₹1,10,000</td></tr>
+</tbody>
+</table>
+<p>Using these inputs and the defined calculation rules, the Functional Core produces the following result.</p>
+<table aria-label="Gold loan assessment results">
+<thead><tr><th scope="col">Calculated result</th><th scope="col">Value</th></tr></thead>
+<tbody>
+<tr><td>Equivalent pure gold weight</td><td>18.32 grams</td></tr>
+<tr><td>Assessed collateral value</td><td>₹1,46,560</td></tr>
+<tr><td>Maximum permissible amount</td><td>₹1,02,592</td></tr>
+<tr><td>Requested amount</td><td>₹1,10,000</td></tr>
+<tr><td>Amount exceeding the ceiling</td><td>₹7,408</td></tr>
+<tr><td>Lending decision</td><td>Referred for manual review</td></tr>
+<tr><td>Decision reason</td><td>Requested amount exceeds lending ceiling</td></tr>
+</tbody>
+</table>
+<p>At this point, the business decision has been made.</p>
+<p>No database record has been created by the Functional Core. No notification has been sent. No external API has been invoked by the calculation.</p>
+<p>The decision is returned as data to the Imperative Shell, which is responsible for coordinating the subsequent actions.</p>
+<h3>A conceptual Java representation</h3>
+<p>Before examining the complete implementation, consider how the interaction between the two responsibilities might be expressed in Java.</p>
+<p>The Functional Core could expose a method with the following signature.</p>
+<figure>
+<pre tabindex="0" aria-label="Incomplete Java method excerpt for the Functional Core"><code>public static LendingDecision evaluate(
+        AssessmentFacts facts,
+        LendingPolicy policy) {
+    // Evaluate business rules and return a decision.
+}</code></pre>
+<figcaption>Conceptual method signature. The implementation is intentionally omitted.</figcaption>
+</figure>
+<p>The Imperative Shell could coordinate the assessment through the following sequence.</p>
+<figure>
+<pre tabindex="0" aria-label="Conceptual Java orchestration in the Imperative Shell"><code>AssessmentFacts facts =
+    collectAssessmentFacts(applicationId);
+
+LendingPolicy policy =
+    loadApplicablePolicy(facts);
+
+LendingDecision decision =
+    GoldLoanCore.evaluate(facts, policy);
+
+recordAssessment(facts, policy, decision);
+
+scheduleCustomerNotification(decision);</code></pre>
+<figcaption>Conceptual orchestration illustrating the separation of responsibilities. Transaction management and failure handling will be addressed separately.</figcaption>
+</figure>
+<p>Notice that the calculation receives its dependencies as explicit data.</p>
+<p>The Functional Core has no knowledge of repositories, Spring-managed services, HTTP clients or notification providers.</p>
+<p>This separation allows the business rules to be evaluated independently of the infrastructure that supports the application.</p>
+<h3>Functional Core and Imperative Shell at a glance</h3>
+<div class="comparison-scroll" role="region" tabindex="0" aria-label="Scrollable comparison of core and shell responsibilities">
+<table aria-label="Functional Core and Imperative Shell at a glance" class="comparison">
+<thead><tr><th scope="col">Characteristic</th><th scope="col">Functional Core</th><th scope="col">Imperative Shell</th></tr></thead>
+<tbody>
+<tr><th scope="row">Primary responsibility</th><td>Business calculations and decisions</td><td>Execution and coordination</td></tr>
+<tr><th scope="row">Inputs</th><td>Explicitly supplied data</td><td>Requests and external resources</td></tr>
+<tr><th scope="row">Outputs</th><td>Values and business decisions</td><td>Application effects and responses</td></tr>
+<tr><th scope="row">Side effects</th><td>Absent</td><td>Managed explicitly</td></tr>
+<tr><th scope="row">Database interaction</th><td>None</td><td>Handled by the shell</td></tr>
+<tr><th scope="row">External API calls</th><td>None</td><td>Handled by the shell</td></tr>
+<tr><th scope="row">Time dependency</th><td>Time supplied explicitly when required</td><td>Obtains the applicable time</td></tr>
+<tr><th scope="row">Framework dependency</th><td>Can remain framework-independent</td><td>May use Spring Boot and other frameworks</td></tr>
+<tr><th scope="row">Testing approach</th><td>Isolated unit tests</td><td>Unit, integration and contract tests</td></tr>
+<tr><th scope="row">Historical replay</th><td>Re-evaluates supplied historical facts</td><td>Retrieves preserved facts and applicable rules</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Revisiting the historical decision</h3>
+<p>In the previous section, we considered a customer who questions a lending decision six months after the original assessment.</p>
+<p>With the responsibilities separated, we can approach this problem differently.</p>
+<p>The Imperative Shell retrieves the original assessment snapshot, including the historical gold rate, assessed purity, requested amount and applicable lending policy.</p>
+<p>The corresponding version of the Functional Core can then evaluate the original facts using the original business rules.</p>
+<p>Provided that all relevant inputs, calculation rules and execution semantics have been preserved, the same decision can be reproduced.</p>
+<p>The replay operation can be designed to return the reconstructed decision without creating a new loan application, repeating a financial transaction or sending another customer notification.</p>
+<blockquote>“Reproducing a business decision should not require repeating the business transaction.”</blockquote>
+<p>FC/IS provides a useful foundation for this capability. Reliable historical replay additionally requires appropriate data retention, immutable assessment snapshots, policy versioning and access to the corresponding decision logic.</p>
+<h3>Where does FC/IS fit in enterprise architecture?</h3>
+<p>An important architectural consideration is how FC/IS fits within an existing enterprise application.</p>
+<p>A Spring Boot application can continue to use its controllers, application services, repositories, dependency injection and transaction management.</p>
+<p>The business calculations and decision-making logic can be progressively extracted into a Functional Core where the separation provides a meaningful benefit.</p>
+<p>The pattern can also complement established architectural approaches.</p>
+<table aria-label="Architectural approaches and FC/IS">
+<thead><tr><th scope="col">Architectural approach</th><th scope="col">Relationship with FC/IS</th></tr></thead>
+<tbody>
+<tr><td>Domain-Driven Design</td><td>Provides domain concepts, business rules and invariants.</td></tr>
+<tr><td>Hexagonal Architecture</td><td>Separates application concerns from external adapters.</td></tr>
+<tr><td>Clean Architecture</td><td>Establishes dependency boundaries around business logic.</td></tr>
+<tr><td>Microservices</td><td>Allows each service to isolate its own business decisions.</td></tr>
+<tr><td>Object-Oriented Programming</td><td>Supports domain modelling and collaboration between objects.</td></tr>
+<tr><td>Functional Programming</td><td>Provides principles such as pure functions, immutability and function composition.</td></tr>
+</tbody>
+</table>
+<p>The extent to which FC/IS is applied should depend on the complexity of the business rules, the cost of testing and the maintainability requirements of the application.</p>
+<h3>An architectural observation</h3>
+<p>When examining a business requirement, I find it useful to consider three questions.</p>
+<ol>
+<li>What information is required to make this decision?</li>
+<li>Can the decision be evaluated entirely from the supplied information?</li>
+<li>What actions must be performed after the decision has been made?</li>
+</ol>
+<p>The answers help identify a natural boundary between business logic and infrastructure interactions.</p>
+<blockquote>“Obtain the facts. Evaluate the rules. Execute the actions.”</blockquote>
+<p>This separation becomes particularly valuable when business rules are complex, frequently revised or required to produce explainable and reproducible decisions.</p>
+<p>To understand how the Functional Core achieves this predictability, we must first examine two fundamental concepts of functional programming: <strong>pure functions and determinism</strong>.</p>
+</section>
+<section id="pure-functions">
+<h2>04. Pure Functions and Determinism</h2>
+<p>In the previous section, we separated the responsibilities of a gold loan assessment application into the Functional Core and the Imperative Shell.</p>
+<p>We established that the Functional Core receives explicitly supplied facts, evaluates business rules and returns a decision.</p>
+<p>This raises an important question.</p>
+<blockquote>“What makes a business calculation predictable enough to be evaluated independently of its surrounding application?”</blockquote>
+<p>Consider the calculation of the maximum permissible loan amount.</p>
+<p>Once the assessed collateral value and the applicable Loan-to-Value ratio are available, the calculation can be performed without consulting a database, invoking an external service or examining the current state of the application.</p>
+<p>The behaviour of such a calculation can be understood through two fundamental concepts of functional programming: pure functions and determinism.</p>
+<h3>What is a pure function?</h3>
+<p>A pure function is a function whose result depends entirely on its explicit inputs and which produces no observable side effects.</p>
+<p>Two essential characteristics define a pure function.</p>
+<ol>
+<li>For the same inputs, it produces the same result.</li>
+<li>Its execution does not cause observable changes outside the function.</li>
+</ol>
+<p>Let us extract a small calculation from the gold loan assessment service introduced earlier.</p>
+<figure>
+<pre tabindex="0" aria-label="Lending ceiling calculation"><code>public static BigDecimal calculateLendingCeiling(
+        BigDecimal collateralValue,
+        BigDecimal ltvRatio) {
+
+    return collateralValue
+        .multiply(ltvRatio)
+        .setScale(2, RoundingMode.DOWN);
+}</code></pre>
+<figcaption>An isolated lending ceiling calculation using explicitly supplied financial values.</figcaption>
+</figure>
+<p>Consider the characteristics of this method.</p>
+<ul>
+<li>It receives all required information through parameters.</li>
+<li>It performs a calculation using immutable values.</li>
+<li>It does not modify the supplied arguments.</li>
+<li>It does not access a database.</li>
+<li>It does not invoke an external service.</li>
+<li>It does not read the system clock.</li>
+<li>It does not modify externally visible state.</li>
+<li>It returns the calculated result.</li>
+</ul>
+<p>The method can be executed independently of Spring Boot, a repository, an application server or a running database.</p>
+<p>For valid inputs and the same calculation rules, its behaviour is predictable.</p>
+<p class="example-note">The examples in this section assume validated, non-null financial inputs. Domain validation and complete business invariants will be addressed in the implementation section.</p>
+<h3>Understanding determinism</h3>
+<p>Determinism describes the property of producing the same result whenever an operation is evaluated with the same inputs under the same defined rules.</p>
+<p>Let us revisit the financial values from our earlier example.</p>
+<pre tabindex="0" aria-label="Evaluating the lending ceiling"><code>BigDecimal collateralValue =
+    new BigDecimal("146560.00");
+
+BigDecimal ltvRatio =
+    new BigDecimal("0.70");
+
+BigDecimal lendingCeiling =
+    calculateLendingCeiling(
+        collateralValue,
+        ltvRatio
+    );</code></pre>
+<dl class="assessment">
+<dt>Collateral value</dt>
+<dd>₹1,46,560.00</dd>
+<dt>Applicable LTV ratio</dt>
+<dd>70%</dd>
+<dt>Lending ceiling</dt>
+<dd>₹1,46,560.00 × 0.70 = ₹1,02,592.00</dd>
+</dl>
+<p>Suppose the same calculation is executed at different points in time.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Repeated lending ceiling calculations">
+<table aria-label="Repeated lending ceiling calculations" class="comparison">
+<thead><tr><th scope="col">Execution</th><th scope="col">Collateral value</th><th scope="col">LTV ratio</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><th scope="row">First execution</th><td>₹1,46,560.00</td><td>70%</td><td>₹1,02,592.00</td></tr>
+<tr><th scope="row">Second execution</th><td>₹1,46,560.00</td><td>70%</td><td>₹1,02,592.00</td></tr>
+<tr><th scope="row">One month later</th><td>₹1,46,560.00</td><td>70%</td><td>₹1,02,592.00</td></tr>
+<tr><th scope="row">Six months later</th><td>₹1,46,560.00</td><td>70%</td><td>₹1,02,592.00</td></tr>
+</tbody>
+</table>
+</div>
+<p>The passage of time has no influence on this calculation because the method does not depend on the current gold rate, the current lending policy or the system clock.</p>
+<p>All relevant values have already been supplied.</p>
+<p>Provided that the inputs and calculation semantics remain unchanged, the result remains the same.</p>
+<blockquote>“Predictability begins by making the information required for a business decision explicit.”</blockquote>
+<h3>Is every deterministic function pure?</h3>
+<p>This is an important distinction when applying functional programming principles in enterprise applications.</p>
+<p>Consider a small modification to the previous method.</p>
+<pre tabindex="0" aria-label="Lending ceiling calculation with console output"><code>public static BigDecimal calculateAndLogCeiling(
+        BigDecimal collateralValue,
+        BigDecimal ltvRatio) {
+
+    BigDecimal ceiling = collateralValue
+        .multiply(ltvRatio)
+        .setScale(2, RoundingMode.DOWN);
+
+    System.out.println(
+        "Calculated lending ceiling: " + ceiling
+    );
+
+    return ceiling;
+}</code></pre>
+<p>For the same financial inputs, the method continues to return the same calculated amount.</p>
+<p>However, each execution also writes information to the standard output stream.</p>
+<p>Another part of the application or its operating environment can observe that output.</p>
+<p>The returned value is deterministic, but the method is impure because its execution produces an observable side effect.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Effect of adding console output">
+<table aria-label="Effect of adding console output" class="comparison">
+<thead><tr><th scope="col">Characteristic</th><th scope="col">Original method</th><th scope="col">Modified method</th></tr></thead>
+<tbody>
+<tr><th scope="row">Same result for the same valid inputs</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Explicit financial inputs</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Modifies input values</th><td>No</td><td>No</td></tr>
+<tr><th scope="row">Produces console output</th><td>No</td><td>Yes</td></tr>
+<tr><th scope="row">Pure function</th><td>Yes</td><td>No</td></tr>
+</tbody>
+</table>
+</div>
+<blockquote>“Determinism is necessary for a pure function, but determinism alone is insufficient to establish purity.”</blockquote>
+<p>Logging remains an important operational responsibility. Within an FC/IS implementation, it can be performed by the Imperative Shell after receiving the calculated result from the Functional Core.</p>
+<h3>Hidden dependencies</h3>
+<p>A hidden dependency exists when a calculation relies on information that is not apparent from its explicit inputs.</p>
+<p>Consider another variation of the lending ceiling calculation.</p>
+<pre tabindex="0" aria-label="Lending policy lookup inside the calculation"><code>public BigDecimal calculateLendingCeiling(
+        BigDecimal collateralValue) {
+
+    BigDecimal currentLtvRatio =
+        policyRepository.currentPolicy()
+            .ltvRatio();
+
+    return collateralValue
+        .multiply(currentLtvRatio)
+        .setScale(2, RoundingMode.DOWN);
+}</code></pre>
+<p>The method signature suggests that the calculation requires only the assessed collateral value.</p>
+<p>In reality, the result also depends on the lending policy retrieved from the repository.</p>
+<p>Suppose the institution revises its hypothetical lending policy while the assessed collateral value remains unchanged.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Effect of a change in lending policy">
+<table aria-label="Effect of a change in lending policy" class="comparison">
+<thead><tr><th scope="col">Assessment</th><th scope="col">Collateral value</th><th scope="col">Retrieved LTV ratio</th><th scope="col">Lending ceiling</th></tr></thead>
+<tbody>
+<tr><th scope="row">Original assessment</th><td>₹1,46,560.00</td><td>70%</td><td>₹1,02,592.00</td></tr>
+<tr><th scope="row">Subsequent assessment</th><td>₹1,46,560.00</td><td>65%</td><td>₹95,264.00</td></tr>
+</tbody>
+</table>
+</div>
+<p>Both executions receive the same explicit method argument.</p>
+<p>Nevertheless, they produce different results because the external lending policy has changed.</p>
+<p>The calculation depends on external information that is absent from the method parameters.</p>
+<p>We can make this dependency explicit by retrieving the applicable ratio in the Imperative Shell and passing it to the Functional Core.</p>
+<pre tabindex="0" aria-label="Supplying the ratio from the shell"><code>BigDecimal applicableRatio =
+    policyRepository.currentPolicy()
+        .ltvRatio();
+
+BigDecimal ceiling =
+    calculateLendingCeiling(
+        collateralValue,
+        applicableRatio
+    );</code></pre>
+<p>The repository interaction remains within the shell.</p>
+<p>The financial calculation now receives both values required to determine its result.</p>
+<p>If the lending policy changes, the change is represented through a different input value.</p>
+<p class="example-note">Constructor injection makes an infrastructure dependency visible at the class level. It does not, by itself, make a method that reads changing external state pure.</p>
+<h3>Referential transparency</h3>
+<p>Referential transparency is closely related to functional purity.</p>
+<p>An expression is referentially transparent when it can be replaced by its evaluated value without changing the observable behaviour of the program.</p>
+<p>Consider the following expression.</p>
+<pre tabindex="0" aria-label="Calling the pure calculation"><code>BigDecimal permittedAmount =
+    calculateLendingCeiling(
+        new BigDecimal("146560.00"),
+        new BigDecimal("0.70")
+    );</code></pre>
+<p>For these particular inputs, the calculation evaluates to ₹1,02,592.00.</p>
+<pre tabindex="0" aria-label="Substituting the evaluated amount"><code>BigDecimal permittedAmount =
+    new BigDecimal("102592.00");</code></pre>
+<p>Within a calculation that uses BigDecimal value semantics, replacing the original expression with its evaluated value preserves the financial result and introduces no observable change in behaviour.</p>
+<p>Now consider the earlier method that also writes the calculated amount to the console.</p>
+<pre tabindex="0" aria-label="Calling the calculation with logging"><code>BigDecimal permittedAmount =
+    calculateAndLogCeiling(
+        new BigDecimal("146560.00"),
+        new BigDecimal("0.70")
+    );</code></pre>
+<p>Replacing this method invocation with the calculated value would remove the console output.</p>
+<p>Although the financial result remains unchanged, the observable behaviour of the application changes.</p>
+<p>This illustrates why the distinction matters.</p>
+<blockquote>“A calculation becomes easier to reason about when its result fully represents the observable outcome of its execution.”</blockquote>
+<h3>The role of immutability</h3>
+<p>Immutability helps preserve the integrity of the information supplied to a business calculation.</p>
+<p>An immutable value cannot be modified after it has been created.</p>
+<p>Java's BigDecimal provides a useful example.</p>
+<pre tabindex="0" aria-label="Multiplying immutable financial values"><code>BigDecimal collateralValue =
+    new BigDecimal("146560.00");
+
+BigDecimal ltvRatio =
+    new BigDecimal("0.70");
+
+BigDecimal ceiling =
+    collateralValue.multiply(ltvRatio);</code></pre>
+<p>The multiplication produces a result without modifying either of the original values.</p>
+<p>The assessed collateral value remains ₹1,46,560.00, and the lending ratio remains 0.70.</p>
+<p>We can extend this approach to the information supplied to our assessment process using a Java record.</p>
+<pre tabindex="0" aria-label="Immutable lending inputs"><code>public record LendingInputs(
+        BigDecimal collateralValue,
+        BigDecimal requestedAmount,
+        BigDecimal ltvRatio) {
+}</code></pre>
+<p>This record groups related financial values into a single representation of the calculation inputs.</p>
+<p>Because all three components are immutable BigDecimal values, the record provides an immutable representation of these inputs.</p>
+<p>However, Java records provide shallow immutability.</p>
+<p>A record containing a mutable collection or another mutable object may still expose changes through that object unless appropriate defensive measures are taken.</p>
+<p class="example-note">Immutability supports functional purity, but an immutable object can still be used by a method that performs external interactions or produces side effects.</p>
+<h3>Does a pure function require the static keyword?</h3>
+<p>In Java, it is common to implement pure calculations using static methods because they can be invoked without creating an instance.</p>
+<p>However, the static keyword does not determine whether a function is pure.</p>
+<p>Consider the following implementation.</p>
+<pre tabindex="0" aria-label="Pure instance method"><code>public final class LendingCalculator {
+
+    public BigDecimal calculateCeiling(
+            BigDecimal collateralValue,
+            BigDecimal ltvRatio) {
+
+        return collateralValue
+            .multiply(ltvRatio)
+            .setScale(2, RoundingMode.DOWN);
+    }
+}</code></pre>
+<p>This instance method is pure because its result depends entirely on the supplied values and its execution produces no observable side effects.</p>
+<p>Conversely, a static method can read mutable global state, access the system clock, modify shared data or write information to a file.</p>
+<p>The behaviour of a method determines its purity.</p>
+<table aria-label="Purity of different Java implementations">
+<thead><tr><th scope="col">Implementation</th><th scope="col">Can be pure?</th></tr></thead>
+<tbody>
+<tr><td>Static method</td><td>Yes</td></tr>
+<tr><td>Instance method</td><td>Yes</td></tr>
+<tr><td>Method inside a Spring-managed component</td><td>Yes</td></tr>
+<tr><td>Method reading mutable global state</td><td>Generally no</td></tr>
+<tr><td>Method writing to a log file</td><td>No</td></tr>
+<tr><td>Method retrieving a current rate from a database</td><td>No</td></tr>
+<tr><td>Method modifying a caller-supplied mutable object</td><td>No</td></tr>
+</tbody>
+</table>
+<p>This distinction allows functional programming principles to coexist naturally with object-oriented design and dependency injection in Java applications.</p>
+<h3>The significance of a single paisa</h3>
+<p>Let us return to the boundary condition introduced in Section 02.</p>
+<p>Our hypothetical lending policy permits automatic approval when the requested amount is less than or equal to the lending ceiling.</p>
+<p>Any amount exceeding that ceiling requires manual review.</p>
+<p>Assume that the lending ceiling is ₹1,02,592.00.</p>
+<pre tabindex="0" aria-label="Assessment outcomes"><code>public enum AssessmentOutcome {
+    APPROVED,
+    MANUAL_REVIEW
+}</code></pre>
+<pre tabindex="0" aria-label="Evaluating the requested amount against the ceiling"><code>public static AssessmentOutcome evaluateRequest(
+        BigDecimal requestedAmount,
+        BigDecimal lendingCeiling) {
+
+    return requestedAmount.compareTo(lendingCeiling) &lt;= 0
+        ? AssessmentOutcome.APPROVED
+        : AssessmentOutcome.MANUAL_REVIEW;
+}</code></pre>
+<p>We can now evaluate the precise boundary of the business rule independently of the infrastructure.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Decisions at the lending ceiling">
+<table aria-label="Decisions at the lending ceiling" class="comparison">
+<thead><tr><th scope="col">Requested amount</th><th scope="col">Difference from ceiling</th><th scope="col">Expected decision</th></tr></thead>
+<tbody>
+<tr><th scope="row">₹1,02,591.99</th><td>₹0.01 below</td><td>Approved</td></tr>
+<tr><th scope="row">₹1,02,592.00</th><td>Exactly equal</td><td>Approved</td></tr>
+<tr><th scope="row">₹1,02,592.01</th><td>₹0.01 above</td><td>Manual review</td></tr>
+<tr><th scope="row">₹1,10,000.00</th><td>₹7,408.00 above</td><td>Manual review</td></tr>
+</tbody>
+</table>
+</div>
+<p>A difference of just one paisa changes the business decision.</p>
+<p>Testing this behaviour requires only the requested amount and the lending ceiling.</p>
+<p>There is no requirement to initialise Spring Boot, configure a database, mock a gold rate provider or prepare a notification service.</p>
+<p>The business rule can be verified directly.</p>
+<blockquote>“When a single paisa can change a business decision, the boundary of that decision deserves an independent test.”</blockquote>
+<p class="example-note">The example uses BigDecimal.compareTo() to compare numerical values independently of their scale. Input validation and monetary precision are assumed to have been handled according to the applicable domain rules.</p>
+<h3>Determinism and historical decision replay</h3>
+<p>We can now revisit the historical assessment scenario with a clearer understanding of determinism.</p>
+<p>Suppose the original lending decision was made using the following information.</p>
+<table aria-label="Preserved assessment data">
+<thead><tr><th scope="col">Historical input</th><th scope="col">Preserved value</th></tr></thead>
+<tbody>
+<tr><td>Collateral value</td><td>₹1,46,560.00</td></tr>
+<tr><td>Applicable LTV ratio</td><td>70%</td></tr>
+<tr><td>Requested amount</td><td>₹1,10,000.00</td></tr>
+<tr><td>Rounding mode</td><td>DOWN</td></tr>
+<tr><td>Monetary scale</td><td>2 decimal places</td></tr>
+<tr><td>Original lending ceiling</td><td>₹1,02,592.00</td></tr>
+<tr><td>Original outcome</td><td>Manual review</td></tr>
+</tbody>
+</table>
+<p>Six months later, the current lending policy might permit a different ratio.</p>
+<p>The historical assessment should continue to use the facts and rules applicable to the original decision.</p>
+<p>By supplying the preserved inputs to the corresponding version of the calculation and decision logic, we can reproduce the original lending ceiling and evaluate the original decision.</p>
+<p>The current state of the policy repository does not need to influence this calculation.</p>
+<p>However, determinism alone cannot reconstruct missing historical information.</p>
+<p>The application must preserve the relevant facts, policy versions, calculation rules and decision logic required for reliable replay.</p>
+<blockquote>“Determinism makes a decision reproducible. Preserving the original facts and rules makes that reproduction possible.”</blockquote>
+<h3>A practical checklist for identifying pure functions</h3>
+<p>When reviewing a method that implements a business calculation, I find the following questions useful.</p>
+<table aria-label="Reviewing a business calculation for purity">
+<thead><tr><th scope="col">Review question</th><th scope="col">Expected answer for these pure calculations</th></tr></thead>
+<tbody>
+<tr><td>Are all required business inputs explicitly available?</td><td>Yes</td></tr>
+<tr><td>Does the same input produce the same result?</td><td>Yes</td></tr>
+<tr><td>Does the method modify caller-supplied data?</td><td>No</td></tr>
+<tr><td>Does it modify externally visible state?</td><td>No</td></tr>
+<tr><td>Does it read the current system time?</td><td>No</td></tr>
+<tr><td>Does it retrieve changing external information?</td><td>No</td></tr>
+<tr><td>Does it access a database or network?</td><td>No</td></tr>
+<tr><td>Does it write logs, files or console output?</td><td>No</td></tr>
+<tr><td>Can the calculation be tested independently?</td><td>Yes</td></tr>
+<tr><td>Can the result be understood from the supplied facts and calculation rules?</td><td>Yes</td></tr>
+</tbody>
+</table>
+<p>These questions provide a practical starting point for identifying business logic that can be extracted into the Functional Core.</p>
+<p>They also help uncover dependencies that may otherwise remain hidden within an implementation.</p>
+<h3>An architectural observation</h3>
+<p>In enterprise software, a considerable amount of business complexity is expressed through calculations, validations, eligibility conditions and policy decisions.</p>
+<p>Many of these operations can be evaluated independently once the relevant information has been made available.</p>
+<p>When reviewing such logic, I prefer to begin with a simple question.</p>
+<blockquote>“Can I evaluate this business rule using only the information supplied to me?”</blockquote>
+<p>If the answer is yes, the operation may be a suitable candidate for the Functional Core.</p>
+<p>If additional information is required, the next step is to determine whether that information can be obtained before the calculation and supplied as an explicit input.</p>
+<p>This approach encourages smaller, predictable and independently verifiable units of business logic.</p>
+<p>An enterprise application must still retrieve information, persist results, communicate with external systems and respond to operational failures.</p>
+<p>Understanding these interactions leads us to the next important concept in FC/IS.</p>
+<p><strong>Understanding Side Effects.</strong></p>
+</section>
+<section id="side-effects">
+<h2>05. Understanding Side Effects</h2>
+<p>In the previous section, we examined how pure functions allow business calculations to be evaluated independently using explicitly supplied information.</p>
+<p>We calculated the lending ceiling, evaluated a loan request and demonstrated how a difference of one paisa could influence a lending decision.</p>
+<p>However, an enterprise application must do considerably more than calculate a result.</p>
+<p>A lending decision must be recorded. The assessment details may need to be preserved for future reference. The customer may need to be notified. Other systems may need to be informed of the outcome.</p>
+<p>Each of these operations introduces an interaction with the world outside the calculation.</p>
+<p>Understanding these interactions is essential to understanding the Imperative Shell.</p>
+<h3>What is a side effect?</h3>
+<p>A side effect occurs when the execution of an operation produces an observable change beyond the value it returns.</p>
+<p>Consider the following method.</p>
+<pre tabindex="0" aria-label="Pure collateral valuation"><code>public static BigDecimal calculateCollateralValue(
+        BigDecimal pureGoldWeight,
+        BigDecimal referenceRate) {
+
+    return pureGoldWeight.multiply(referenceRate);
+}</code></pre>
+<p>The method receives two values, performs a calculation and returns the result.</p>
+<p>Its execution does not modify the supplied values or produce any externally observable change.</p>
+<p>Now consider a small modification.</p>
+<pre tabindex="0" aria-label="Collateral valuation with console output"><code>public static BigDecimal calculateCollateralValue(
+        BigDecimal pureGoldWeight,
+        BigDecimal referenceRate) {
+
+    BigDecimal value =
+        pureGoldWeight.multiply(referenceRate);
+
+    System.out.println(
+        "Assessed collateral value: " + value
+    );
+
+    return value;
+}</code></pre>
+<p>The financial calculation remains unchanged.</p>
+<p>However, executing the second method produces an additional observable outcome. It writes information to the standard output stream.</p>
+<p>The caller receives the calculated value, while the surrounding environment receives the printed message.</p>
+<p>The method now has a side effect.</p>
+<blockquote>“A method may return the expected result and still produce effects beyond that result.”</blockquote>
+<p class="example-note">The console output is included solely to demonstrate a side effect. Production applications should follow appropriate logging and data protection practices.</p>
+<h3>Identifying side effects in enterprise applications</h3>
+<p>Side effects are common in enterprise software. Many of the responsibilities that make an application useful involve interactions with external resources.</p>
+<p>Consider the operations performed during a gold loan assessment.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Gold loan assessment operations">
+<table aria-label="Gold loan assessment operations" class="comparison">
+<thead><tr><th scope="col">Operation</th><th scope="col">Interaction</th><th scope="col">Classification</th></tr></thead>
+<tbody>
+<tr><th scope="row">Calculate pure gold weight</th><td>Arithmetic calculation</td><td>Pure calculation</td></tr>
+<tr><th scope="row">Calculate collateral value</th><td>Arithmetic calculation</td><td>Pure calculation</td></tr>
+<tr><th scope="row">Evaluate lending eligibility</th><td>Business rule evaluation</td><td>Pure decision</td></tr>
+<tr><th scope="row">Retrieve customer details</th><td>Database read</td><td>External input</td></tr>
+<tr><th scope="row">Retrieve current gold rate</th><td>External API request</td><td>External input and I/O</td></tr>
+<tr><th scope="row">Retrieve lending policy</th><td>Database read</td><td>External input</td></tr>
+<tr><th scope="row">Save assessment details</th><td>Database write</td><td>Side effect</td></tr>
+<tr><th scope="row">Update application status</th><td>Persistent state modification</td><td>Side effect</td></tr>
+<tr><th scope="row">Send customer notification</th><td>External communication</td><td>Side effect</td></tr>
+<tr><th scope="row">Publish a lending event</th><td>Message broker interaction</td><td>Side effect</td></tr>
+<tr><th scope="row">Write an audit record</th><td>Persistent storage</td><td>Side effect</td></tr>
+<tr><th scope="row">Write an application log</th><td>Logging infrastructure</td><td>Side effect</td></tr>
+<tr><th scope="row">Read the system clock</th><td>Environmental dependency</td><td>External input</td></tr>
+</tbody>
+</table>
+</div>
+<p>An important distinction exists between reading external information and modifying external state.</p>
+<p>Reading the current gold rate may introduce a dependency on changing external information, even when the application does not intentionally modify the source.</p>
+<p>Saving a lending decision introduces an observable change to persistent state.</p>
+<p>Both operations belong naturally within the Imperative Shell.</p>
+<p class="example-note">In functional programming, external reads and writes are commonly treated as effects. An external read can compromise referential transparency even when it produces no intended state modification.</p>
+<h3>Does every mutation introduce a side effect?</h3>
+<p>The presence of an assignment statement or a mutable local variable does not automatically make a method impure.</p>
+<p>Consider the following calculation.</p>
+<pre tabindex="0" aria-label="Calculating net weight with a local variable"><code>public static BigDecimal calculateNetWeight(
+        BigDecimal grossWeight,
+        BigDecimal stoneWeight,
+        BigDecimal otherDeductions) {
+
+    BigDecimal netWeight = grossWeight;
+
+    netWeight = netWeight.subtract(stoneWeight);
+
+    netWeight = netWeight.subtract(otherDeductions);
+
+    return netWeight;
+}</code></pre>
+<p>The local variable is reassigned during execution.</p>
+<p>However, the original BigDecimal values remain unchanged, and the intermediate values are confined to the method.</p>
+<p>For valid inputs, the calculation remains pure.</p>
+<p>Now consider a method that modifies an object supplied by its caller.</p>
+<pre tabindex="0" aria-label="Updating the caller’s loan application"><code>public static void applyAssessment(
+        LoanApplication application,
+        BigDecimal lendingCeiling) {
+
+    application.setLendingCeiling(lendingCeiling);
+
+    application.setAssessmentCompleted(true);
+}</code></pre>
+<p>The caller can observe the modified application after the method returns.</p>
+<p>The method has changed externally accessible state.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Mutation and observable changes">
+<table aria-label="Mutation and observable changes" class="comparison">
+<thead><tr><th scope="col">Operation</th><th scope="col">Observable outside the method?</th><th scope="col">Effect on purity</th></tr></thead>
+<tbody>
+<tr><th scope="row">Reassign a local variable</th><td>No</td><td>Can remain pure</td></tr>
+<tr><th scope="row">Create an immutable result</th><td>No external mutation</td><td>Can remain pure</td></tr>
+<tr><th scope="row">Modify a confined local collection</th><td>No, if it does not escape</td><td>Can remain pure</td></tr>
+<tr><th scope="row">Modify a caller-supplied object</th><td>Yes</td><td>Impure</td></tr>
+<tr><th scope="row">Modify shared application state</th><td>Yes</td><td>Impure</td></tr>
+<tr><th scope="row">Update a database record</th><td>Yes</td><td>Impure</td></tr>
+</tbody>
+</table>
+</div>
+<blockquote>“The important question is whether a change can be observed outside the computation.”</blockquote>
+<h3>Separating a decision from its execution</h3>
+<p>Consider a gold loan application for ₹1,10,000 against a lending ceiling of ₹1,02,592.</p>
+<p>According to our hypothetical lending policy, the application requires manual review.</p>
+<p>Two responsibilities arise from this requirement.</p>
+<ol>
+<li>Determine whether the application requires manual review.</li>
+<li>Perform the operations required to initiate the manual review process.</li>
+</ol>
+<p>The first responsibility can be expressed as a pure business decision.</p>
+<pre tabindex="0" aria-label="Evaluating a loan request"><code>public static AssessmentOutcome evaluateRequest(
+        BigDecimal requestedAmount,
+        BigDecimal lendingCeiling) {
+
+    return requestedAmount.compareTo(lendingCeiling) &lt;= 0
+        ? AssessmentOutcome.APPROVED
+        : AssessmentOutcome.MANUAL_REVIEW;
+}</code></pre>
+<p>The second responsibility involves interactions with the application infrastructure.</p>
+<pre tabindex="0" aria-label="Recording the outcome and requesting manual review"><code>AssessmentOutcome outcome =
+    evaluateRequest(requestedAmount, lendingCeiling);
+
+assessmentRepository.save(applicationId, outcome);
+
+if (outcome == AssessmentOutcome.MANUAL_REVIEW) {
+
+    reviewQueue.submit(applicationId);
+}</code></pre>
+<p>The business rule has already determined whether manual review is necessary.</p>
+<p>The conditional statement in the shell coordinates the execution of that decision.</p>
+<p>This is an important distinction. The Imperative Shell may contain conditional statements, loops and exception handling where they are required for orchestration.</p>
+<p>The architectural objective is to prevent business policy from becoming unnecessarily entangled with infrastructure operations.</p>
+<p class="example-note">This simplified orchestration illustrates responsibility separation. Reliable coordination between persistence and message delivery requires additional safeguards.</p>
+<h3>The architectural boundary of side effects</h3>
+<p>The relationship between calculations, decisions and external interactions can be visualised through the gold loan assessment workflow.</p>
+<figure class="loan-flow" aria-labelledby="effects-title" aria-describedby="effects-description">
+<strong id="effects-title">Managing Side Effects in Gold Loan Assessment</strong>
+<p id="effects-description">The shell passes facts to the core and receives a decision. The shell coordinates external actions that can succeed or fail independently.</p>
+<div class="resources">
+<strong>External inputs</strong>
+<ul><li>Loan application</li><li>Gold valuation</li><li>Lending policy</li></ul>
+</div>
+<div class="transfer" aria-hidden="true"><span>↓</span></div>
+<div class="phase">
+<div><strong>Imperative Shell</strong>Acquire assessment facts</div>
+<ul>
+<li>Read application data</li>
+<li>Retrieve applicable valuation</li>
+<li>Obtain policy version</li>
+</ul>
+</div>
+<div class="transfer"><span aria-hidden="true">↓</span> Explicit assessment facts</div>
+<div class="phase core">
+<div><strong>Functional Core</strong>Evaluate lending decision</div>
+<ul>
+<li>Calculate collateral value</li>
+<li>Calculate lending ceiling</li>
+<li>Evaluate requested amount</li>
+<li>Return outcome and reason</li>
+</ul>
+<em>No external I/O or observable state mutation</em>
+</div>
+<div class="transfer"><span aria-hidden="true">↓</span> Lending decision</div>
+<div class="phase">
+<div><strong>Imperative Shell</strong>Coordinate resulting actions</div>
+<ul>
+<li>Persist decision and assessment snapshot</li>
+<li>Record audit information</li>
+<li>Arrange required follow-up actions</li>
+</ul>
+</div>
+<div class="transfer" aria-hidden="true"><span>↓</span></div>
+<div class="resources">
+<strong>External effects</strong>
+<ul><li>Database</li><li>Manual review queue</li><li>Customer notification</li></ul>
+</div>
+<figcaption>External interactions are coordinated by the Imperative Shell, while business decisions remain within the Functional Core.</figcaption>
+</figure>
+<h3>When a business decision succeeds but execution fails</h3>
+<p>Suppose the Functional Core successfully evaluates a loan application and determines that manual review is required.</p>
+<p>The Imperative Shell receives the decision and begins executing the corresponding operations.</p>
+<p>Consider the following sequence.</p>
+<ol>
+<li>The lending decision is calculated successfully.</li>
+<li>The decision is committed to the database.</li>
+<li>The application attempts to submit a review request.</li>
+<li>The review queue becomes unavailable.</li>
+</ol>
+<p>At this point, the application has encountered a partial failure.</p>
+<table aria-label="Assessment after a review queue failure">
+<thead><tr><th scope="col">Operation</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td>Lending calculation</td><td>Successful</td></tr>
+<tr><td>Business decision</td><td>Manual review required</td></tr>
+<tr><td>Database persistence</td><td>Committed</td></tr>
+<tr><td>Review request submission</td><td>Failed</td></tr>
+<tr><td>Customer notification</td><td>Pending</td></tr>
+</tbody>
+</table>
+<p>The failure of the review queue does not invalidate the lending calculation.</p>
+<p>Repeating the entire assessment may be unnecessary. It may also introduce additional complications if the gold rate or lending policy has changed in the meantime.</p>
+<p>The application should be able to identify the incomplete operation and recover appropriately.</p>
+<blockquote>“A correct business decision and its successful execution are two separate concerns.”</blockquote>
+<h3>Does an exception mean that the transaction failed?</h3>
+<p>Consider another situation.</p>
+<p>The application submits a lending decision for persistence. The database processes the transaction, but the network connection is interrupted while the application is waiting for confirmation.</p>
+<p>The application receives a communication exception.</p>
+<p>Can we conclude that the lending decision was never saved?</p>
+<p><strong>The outcome may be uncertain.</strong></p>
+<p>Several possibilities must be considered.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Database outcomes and application observations">
+<table aria-label="Database outcomes and application observations" class="comparison">
+<thead><tr><th scope="col">Scenario</th><th scope="col">Actual database outcome</th><th scope="col">Application observation</th></tr></thead>
+<tbody>
+<tr><th scope="row">Connection fails before submission</th><td>No change committed</td><td>Communication failure</td></tr>
+<tr><th scope="row">Transaction is rolled back</th><td>No change committed</td><td>Failure response or exception</td></tr>
+<tr><th scope="row">Transaction commits but acknowledgement is lost</th><td>Decision persisted</td><td>Communication failure</td></tr>
+<tr><th scope="row">Transaction outcome is still being resolved</th><td>Not yet established</td><td>Timeout or exception</td></tr>
+</tbody>
+</table>
+</div>
+<p>A communication exception describes what the application observed. It may provide insufficient information to establish the final state of the transaction.</p>
+<p>Blindly repeating the operation could create duplicate records or initiate duplicate downstream actions.</p>
+<p>A more reliable design distinguishes confirmed failure from an unconfirmed outcome.</p>
+<pre tabindex="0" aria-label="Persistence outcomes"><code>public enum PersistenceOutcome {
+
+    SAVE_CONFIRMED,
+
+    SAVE_FAILED,
+
+    SAVE_UNCONFIRMED
+}</code></pre>
+<p>These outcomes represent different levels of knowledge about the persistence operation.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Meaning of each persistence outcome">
+<table aria-label="Meaning of each persistence outcome" class="comparison">
+<thead><tr><th scope="col">Outcome</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">SAVE_CONFIRMED</th><td>The operation is known to have committed successfully.</td></tr>
+<tr><th scope="row">SAVE_FAILED</th><td>The operation is known not to have committed.</td></tr>
+<tr><th scope="row">SAVE_UNCONFIRMED</th><td>The final outcome cannot yet be established.</td></tr>
+</tbody>
+</table>
+</div>
+<blockquote>“An exception is evidence of an observed failure. It is not always evidence that the intended operation did not take place.”</blockquote>
+<h3>Idempotency and reconciliation</h3>
+<p>When the outcome of an operation is uncertain, two important engineering techniques become relevant.</p>
+<p><strong>Idempotency</strong></p>
+<p>An idempotent operation can be repeated without causing additional unintended business effects for the same logical request.</p>
+<p><strong>Reconciliation</strong></p>
+<p>Reconciliation is the process of establishing the actual outcome by examining authoritative records and comparing them with the intended operation.</p>
+<p>Consider an assessment identified by the following hypothetical reference.</p>
+<p><code>GLA-2026-00417</code></p>
+<p>The assessment reference is created before attempting persistence and is retained across retries of the same logical assessment.</p>
+<pre tabindex="0" aria-label="Looking up an existing assessment"><code>Optional&lt;AssessmentRecord&gt; existingAssessment =
+    assessmentRepository.findByAssessmentId(
+        assessmentId
+    );</code></pre>
+<p>If a matching committed record is found, the application can verify that the stored assessment corresponds to the original request.</p>
+<p>If no record is found, additional investigation may still be necessary.</p>
+<p>A transaction may remain in progress, a read replica may be delayed, or the result may not yet be visible to the current transaction.</p>
+<p>A missing record alone does not always establish that the write failed.</p>
+<table aria-label="Reconciling an assessment">
+<thead><tr><th scope="col">Reconciliation observation</th><th scope="col">Possible recovery action</th></tr></thead>
+<tbody>
+<tr><td>Matching committed assessment exists</td><td>Confirm the original operation</td></tr>
+<tr><td>Assessment exists with conflicting request details</td><td>Investigate the conflict</td></tr>
+<tr><td>Authoritative absence and failed transaction confirmed</td><td>Retry using the same logical request identifier</td></tr>
+<tr><td>Transaction is still in progress</td><td>Wait and reconcile again</td></tr>
+<tr><td>Authoritative store is unavailable</td><td>Retain the unconfirmed status</td></tr>
+</tbody>
+</table>
+<p>A reliable implementation also requires appropriate uniqueness constraints, transaction handling and concurrency controls.</p>
+<p>A separate existence check followed by an insert is insufficient to prevent duplicates when concurrent requests are possible.</p>
+<blockquote>“Before repeating an uncertain operation, establish what has already happened or ensure that repetition is safe.”</blockquote>
+<h3>Transaction boundaries and external systems</h3>
+<p>Spring Boot applications frequently use declarative transaction management to coordinate database operations.</p>
+<p>Consider the following simplified implementation.</p>
+<pre tabindex="0" aria-label="Direct notification during a local transaction"><code>@Transactional
+public void recordDecision(
+        LendingDecision decision) {
+
+    decisionRepository.save(decision);
+
+    auditRepository.save(
+        AuditEntry.from(decision)
+    );
+
+    notificationService.notifyCustomer(decision);
+}</code></pre>
+<p>Assume that the decision and audit repositories participate in the same local database transaction.</p>
+<p>The notification service, however, communicates with an independent external system.</p>
+<p>What happens if the notification is delivered successfully but the database transaction subsequently fails to commit?</p>
+<p>The customer may receive a notification for a decision that was never committed.</p>
+<p>A local database transaction cannot, by itself, guarantee atomicity across independent external systems.</p>
+<p>One possible approach is the Transactional Outbox pattern.</p>
+<pre tabindex="0" aria-label="Recording an outbox event in the local transaction"><code>@Transactional
+public void recordDecision(
+        LendingDecision decision) {
+
+    decisionRepository.save(decision);
+
+    auditRepository.save(
+        AuditEntry.from(decision)
+    );
+
+    outboxRepository.save(
+        DecisionRecorded.from(decision)
+    );
+}</code></pre>
+<p>In this example, the lending decision, audit entry and outbox record are persisted within the same local transaction.</p>
+<p>A separate delivery mechanism processes committed outbox records and coordinates downstream communication.</p>
+<p>Delivery failures can then be handled independently of the original financial calculation.</p>
+<p class="example-note">The Transactional Outbox pattern does not automatically guarantee exactly-once delivery. Duplicate delivery, retry policies, event ordering and idempotent consumers must be considered separately.</p>
+<p>The detailed implementation of reliable event delivery is outside the immediate scope of this article.</p>
+<h3>Business failures and infrastructure failures</h3>
+<p>Another advantage of separating business decisions from side effects is the ability to distinguish different categories of failure.</p>
+<p>Consider the following situations.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Business outcomes and operational failures">
+<table aria-label="Business outcomes and operational failures" class="comparison">
+<thead><tr><th scope="col">Situation</th><th scope="col">Classification</th><th scope="col">Primary responsibility</th></tr></thead>
+<tbody>
+<tr><th scope="row">Requested amount exceeds lending ceiling</th><td>Business decision</td><td>Functional Core</td></tr>
+<tr><th scope="row">Assessed weight violates a domain invariant</th><td>Domain validation</td><td>Functional Core</td></tr>
+<tr><th scope="row">Lending policy data violates defined business rules</th><td>Domain validation</td><td>Functional Core</td></tr>
+<tr><th scope="row">Gold rate provider is unavailable</th><td>Infrastructure failure</td><td>Imperative Shell</td></tr>
+<tr><th scope="row">Database connection is interrupted</th><td>Infrastructure failure</td><td>Imperative Shell</td></tr>
+<tr><th scope="row">Persistence outcome is uncertain</th><td>Operational uncertainty</td><td>Imperative Shell</td></tr>
+<tr><th scope="row">Notification delivery fails</th><td>Integration failure</td><td>Imperative Shell</td></tr>
+<tr><th scope="row">Review queue is unavailable</th><td>Infrastructure failure</td><td>Imperative Shell</td></tr>
+</tbody>
+</table>
+</div>
+<p>An application requiring manual review represents a legitimate business outcome.</p>
+<p>A database timeout represents an operational problem that prevents the application from confirming or completing its intended work.</p>
+<p>Treating both situations as generic exceptions can make recovery, monitoring and business reporting unnecessarily difficult.</p>
+<p>The Functional Core can represent expected business outcomes explicitly, while the Imperative Shell coordinates the appropriate operational response.</p>
+<h3>Replaying a decision without repeating its effects</h3>
+<p>Let us return to the historical assessment introduced in the earlier sections.</p>
+<p>Suppose an authorised reviewer needs to verify why a loan application was referred for manual review six months ago.</p>
+<p>The original assessment facts and applicable decision logic are available.</p>
+<p>The Functional Core can evaluate those facts again.</p>
+<pre tabindex="0" aria-label="Replaying the preserved decision logic"><code>LendingDecision reconstructedDecision =
+    historicalCore.evaluate(
+        snapshot.assessmentFacts(),
+        snapshot.lendingPolicy()
+    );</code></pre>
+<p>Here, historicalCore represents the appropriate preserved version of the decision logic.</p>
+<p>The reconstructed result can be compared with the original decision.</p>
+<p>The replay workflow does not need to repeat the original operational effects.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Original assessment and historical replay">
+<table aria-label="Original assessment and historical replay" class="comparison">
+<thead><tr><th scope="col">Operation</th><th scope="col">Original assessment</th><th scope="col">Historical replay</th></tr></thead>
+<tbody>
+<tr><th scope="row">Obtain assessment facts</th><td>Current assessment data</td><td>Preserved historical data</td></tr>
+<tr><th scope="row">Evaluate lending rules</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Calculate lending ceiling</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Determine lending outcome</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Create a new lending decision record</th><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Submit a new manual review request</th><td>When required</td><td>No</td></tr>
+<tr><th scope="row">Notify the customer</th><td>When required</td><td>No</td></tr>
+<tr><th scope="row">Repeat financial transactions</th><td>Only when applicable</td><td>No</td></tr>
+</tbody>
+</table>
+</div>
+<p>Accessing historical information and recording an authorised audit of the replay may themselves involve side effects.</p>
+<p>Those operations can be managed separately by the replay workflow.</p>
+<p>The original business calculation remains independently executable.</p>
+<blockquote>“A historical decision should be reproducible without repeating its original operational consequences.”</blockquote>
+<h3>An architectural observation</h3>
+<p>When examining an enterprise service, I find it useful to identify three distinct categories of responsibility.</p>
+<ol>
+<li>Information that must be obtained.</li>
+<li>Decisions that can be made using that information.</li>
+<li>Actions that must be performed as a consequence of those decisions.</li>
+</ol>
+<p>The first and third categories frequently require interaction with external systems.</p>
+<p>The second category often provides an opportunity to isolate business logic within the Functional Core.</p>
+<p>This distinction becomes particularly valuable when an application must handle failures, retries, reconciliation and historical verification.</p>
+<p>A business calculation may be inexpensive and safe to repeat, while the operational consequences of repeating a transaction may be significant.</p>
+<blockquote>“A business rule may be evaluated repeatedly. Its consequences must be executed with deliberate control.”</blockquote>
+<p>By identifying and isolating side effects, we make the responsibilities of the application more explicit.</p>
+<p>We can reason about business decisions independently and design appropriate mechanisms for the operations that interact with external resources.</p>
+<p>With this foundation established, we are ready to transform our traditional gold loan assessment service into a practical Functional Core, Imperative Shell implementation using Java 21.</p>
+<p><strong>A Practical Java 21 Implementation</strong></p>
+</section>
+<section id="java-21">
+<h2>06. A Practical Java 21 Implementation</h2>
+<p>In the previous sections, we examined the responsibilities of a traditional gold loan assessment service, identified its external dependencies and explored the principles of pure functions, determinism and side effects.</p>
+<p>We can now bring these concepts together in a practical Java 21 implementation.</p>
+<p>The objective is to demonstrate how a lending decision can be evaluated independently of the infrastructure responsible for collecting information, recording decisions and executing subsequent actions.</p>
+<p>To keep the architectural boundaries visible, the implementation uses standard Java 21 without any external frameworks or libraries.</p>
+<p>The complete executable source code is provided within this section.</p>
+<h3>6.1 Revisiting the business requirements</h3>
+<p>We will continue with the same hypothetical gold loan assessment introduced in Section 02.</p>
+<table aria-label="Original assessment parameters">
+<thead><tr><th scope="col">Parameter</th><th scope="col">Value</th></tr></thead>
+<tbody>
+<tr><td>Assessment reference</td><td>GLA-2026-00417</td></tr>
+<tr><td>Net gold weight</td><td>20 grams</td></tr>
+<tr><td>Assessed purity</td><td>91.6%</td></tr>
+<tr><td>Reference rate per gram of pure gold</td><td>₹8,000.00</td></tr>
+<tr><td>Applicable LTV ratio</td><td>70%</td></tr>
+<tr><td>Requested amount</td><td>₹1,10,000.00</td></tr>
+<tr><td>Policy version</td><td>GL-POLICY-1</td></tr>
+<tr><td>Calculation version</td><td>GL-CALC-1</td></tr>
+<tr><td>Monetary scale</td><td>2 decimal places</td></tr>
+<tr><td>Rounding mode</td><td>DOWN</td></tr>
+</tbody>
+</table>
+<p>The assessment must calculate the permissible lending amount and determine whether the requested amount qualifies for automatic approval or requires manual review.</p>
+<ol>
+<li>Net gold weight must be greater than zero.</li>
+<li>Purity must be greater than zero and must not exceed 1.00.</li>
+<li>The reference gold rate must be positive.</li>
+<li>The lending ratio must be greater than zero and must not exceed 1.00.</li>
+<li>The requested monetary amount must be positive and representable in whole paise.</li>
+<li>Equivalent pure gold weight is calculated by multiplying net weight by the purity ratio.</li>
+<li>Collateral value is calculated by multiplying equivalent pure gold weight by the reference rate.</li>
+<li>The lending ceiling is calculated by applying the lending ratio to the collateral value.</li>
+<li>The final lending ceiling is rounded down to two decimal places.</li>
+<li>A requested amount equal to or below the lending ceiling qualifies for automatic approval.</li>
+<li>A requested amount above the lending ceiling requires manual review.</li>
+<li>The original assessment facts, applicable policy, calculation version and resulting decision must be preserved for historical verification.</li>
+</ol>
+<p class="example-note">These business rules and financial values are hypothetical and are intended exclusively to demonstrate software design principles.</p>
+<h3>6.2 Modelling the domain using immutable records</h3>
+<p>Before implementing the business calculations, I prefer to identify the information required to make a decision.</p>
+<p>Java records provide a concise way to represent this information through immutable value components.</p>
+<p>The following domain model separates the assessment facts, lending policy and resulting decision.</p>
+<table aria-label="Assessment domain model">
+<thead><tr><th scope="col">Domain component</th><th scope="col">Responsibility</th></tr></thead>
+<tbody>
+<tr><td>LoanApplication</td><td>Represents the assessment reference and requested amount.</td></tr>
+<tr><td>GoldAssessment</td><td>Represents assessed net weight, purity and reference rate.</td></tr>
+<tr><td>LendingPolicy</td><td>Represents the policy version, lending ratio and rounding rules.</td></tr>
+<tr><td>AssessmentFacts</td><td>Consolidates the loan application and gold assessment.</td></tr>
+<tr><td>AssessmentOutcome</td><td>Represents the lending outcome.</td></tr>
+<tr><td>DecisionReason</td><td>Explains the outcome.</td></tr>
+<tr><td>LendingDecision</td><td>Contains the calculated financial values and decision.</td></tr>
+<tr><td>DecisionSnapshot</td><td>Preserves the original assessment, policy, calculation version and completed decision.</td></tr>
+</tbody>
+</table>
+<pre tabindex="0" aria-label="Java excerpt"><code>record LendingPolicy(
+        String version, BigDecimal ltvRatio,
+        int monetaryScale, RoundingMode roundingMode) {
+    LendingPolicy {
+        required(version, "Policy version");
+        ltvRatio = ratio(ltvRatio, "LTV ratio");
+        if (monetaryScale != 2 || roundingMode != RoundingMode.DOWN) {
+            throw new IllegalArgumentException("Expected scale 2 and DOWN");
+        }
+    }
+}
+
+record AssessmentFacts(LoanApplication application, GoldAssessment gold) {
+    AssessmentFacts {
+        Objects.requireNonNull(application, "Loan application");
+        Objects.requireNonNull(gold, "Gold assessment");
+    }
+}</code></pre>
+<p>The domain records contain values required by the assessment process.</p>
+<p>They do not retrieve information from repositories, invoke external APIs or perform persistence operations.</p>
+<p>All components used in these records are immutable values or immutable domain records.</p>
+<p>This allows assessment facts to be passed between components without exposing mutable business state.</p>
+<h3>6.3 Protecting business invariants</h3>
+<p>An important responsibility of domain modelling is preventing invalid business data from entering a calculation.</p>
+<p>For example, a gold assessment with negative weight or a purity ratio greater than 100 percent should never reach the lending calculation.</p>
+<p>Java record compact constructors provide a convenient location for enforcing these invariants.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>record GoldAssessment(
+        BigDecimal netWeightInGrams,
+        BigDecimal purityRatio,
+        BigDecimal referenceRatePerGram) {
+    GoldAssessment {
+        netWeightInGrams = positive(netWeightInGrams, "Net weight");
+        purityRatio = ratio(purityRatio, "Purity");
+        referenceRatePerGram = positive(referenceRatePerGram, "Rate");
+    }
+}</code></pre>
+<p>The <code>positive</code> helper rejects null, zero and negative values. The <code>ratio</code> helper also rejects values above one. Both remove trailing zeros so that measurements such as 20 and 20.0 represent the same fact when comparing requests.</p>
+<p>Once a valid GoldAssessment instance has been created, the calculation can rely on the established invariants.</p>
+<p>This reduces the need to repeat the same validation throughout the business logic.</p>
+<blockquote>“A business calculation becomes easier to reason about when its inputs already satisfy the required invariants.”</blockquote>
+<h3>6.4 Implementing the Functional Core</h3>
+<p>The Functional Core is responsible for transforming assessment facts into a lending decision.</p>
+<p>Each calculation is expressed as a small method with explicit inputs and a clearly defined result.</p>
+<p>Inside <code>GoldLoanCore</code>, we first convert the assessed weight to its pure gold equivalent.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>static BigDecimal calculatePureGoldWeight(
+        GoldAssessment gold) {
+
+    return gold.netWeightInGrams()
+        .multiply(gold.purityRatio());
+}</code></pre>
+<p>Multiplying that weight by the reference rate per gram gives the collateral value. We keep the full precision of both intermediate results.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>static BigDecimal calculateCollateralValue(
+        BigDecimal pureGoldWeight,
+        BigDecimal referenceRate) {
+
+    return pureGoldWeight.multiply(referenceRate);
+}</code></pre>
+<p>The policy supplies the lending ratio, monetary scale and rounding mode. Rounding happens only at the final ceiling.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>static BigDecimal calculateLendingCeiling(
+        BigDecimal collateralValue,
+        LendingPolicy policy) {
+
+    return collateralValue
+        .multiply(policy.ltvRatio())
+        .setScale(
+            policy.monetaryScale(),
+            policy.roundingMode()
+        );
+}</code></pre>
+<p>The comparison includes equality, so a request exactly at the ceiling qualifies for approval.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>static AssessmentOutcome evaluateRequest(
+        BigDecimal requestedAmount,
+        BigDecimal lendingCeiling) {
+
+    return requestedAmount.compareTo(lendingCeiling) &lt;= 0
+        ? AssessmentOutcome.APPROVED
+        : AssessmentOutcome.MANUAL_REVIEW;
+}</code></pre>
+<p>The final method combines these steps, reports any excess above the ceiling and pairs the outcome with a reason.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>static LendingDecision evaluate(
+        AssessmentFacts facts,
+        LendingPolicy policy) {
+
+    GoldAssessment gold = facts.gold();
+
+    BigDecimal requested =
+        facts.application().requestedAmount();
+
+    BigDecimal pureWeight =
+        calculatePureGoldWeight(gold);
+
+    BigDecimal collateralValue =
+        calculateCollateralValue(
+            pureWeight,
+            gold.referenceRatePerGram()
+        );
+
+    BigDecimal ceiling =
+        calculateLendingCeiling(
+            collateralValue,
+            policy
+        );
+
+    AssessmentOutcome outcome =
+        evaluateRequest(requested, ceiling);
+
+    BigDecimal excess =
+        requested.subtract(ceiling)
+            .max(BigDecimal.ZERO);
+
+    DecisionReason reason = switch (outcome) {
+        case APPROVED -&gt;
+            DecisionReason.WITHIN_LENDING_CEILING;
+        case MANUAL_REVIEW -&gt;
+            DecisionReason.EXCEEDS_LENDING_CEILING;
+    };
+
+    return new LendingDecision(
+        pureWeight,
+        collateralValue,
+        ceiling,
+        requested,
+        excess,
+        outcome,
+        reason
+    );
+}</code></pre>
+<p>The evaluate method composes smaller calculations into a complete lending decision.</p>
+<p>Every value required by the calculation is available through the supplied facts and lending policy.</p>
+<p>The Functional Core has no dependency on repositories, application frameworks, external APIs, message brokers or notification services.</p>
+<p>It also has no knowledge of how the resulting decision will be used.</p>
+<blockquote>“The Functional Core describes how a decision is derived from the available facts.”</blockquote>
+<figure class="loan-flow" aria-labelledby="composition-title">
+<strong id="composition-title">Composing the lending decision</strong>
+<div class="core">
+<strong>Functional Core</strong>
+<ol>
+<li>AssessmentFacts + LendingPolicy</li>
+<li>Calculate equivalent pure gold weight</li>
+<li>Calculate collateral value</li>
+<li>Calculate lending ceiling</li>
+<li>Compare requested amount</li>
+<li>Determine outcome and reason</li>
+<li>LendingDecision</li>
+</ol>
+</div>
+<figcaption>A lending decision constructed through the composition of independently testable calculations.</figcaption>
+</figure>
+<h3>6.5 Implementing the Imperative Shell</h3>
+<p>The business calculation is now available independently of its execution environment.</p>
+<p>The next responsibility is to coordinate the operations that supply the assessment facts and record the decision.</p>
+<p>For this demonstration, an in-memory repository is sufficient to illustrate the architectural boundary without introducing database configuration.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>LendingDecision assess(AssessmentFacts facts) {
+    String id = facts.application().assessmentId();
+    LendingPolicy policy = currentPolicy;
+    LendingDecision decision = GoldLoanCore.evaluate(facts, policy);
+    DecisionSnapshot candidate = new DecisionSnapshot(
+        facts, policy, GoldLoanCore.VERSION, decision
+    );
+
+    DecisionSnapshot existing = snapshots.putIfAbsent(id, candidate);
+    if (existing != null) {
+        if (!existing.facts().equals(facts)) {
+            throw new IllegalArgumentException("Conflicting facts for " + id);
+        }
+        return existing.originalDecision();
+    }
+
+    notifications.incrementAndGet();
+    System.out.println("Simulated notification for " + id
+        + ": " + decision.outcome());
+    return decision;
+}</code></pre>
+<p>The shell reads the current policy once per call. The first call to insert a snapshot for an identifier wins. If a retry arrives after a policy change, the shell discards the new calculation and returns the recorded decision for matching facts. Conflicting facts are rejected. Only the successful insertion triggers the simulated notification.</p>
+<p>The shell is responsible for coordinating execution and managing external interactions.</p>
+<p>The decision regarding lending eligibility remains inside the Functional Core.</p>
+<p>Changing the storage mechanism from an in-memory repository to a relational database would require changes to the infrastructure and orchestration, while the financial calculation could remain unchanged.</p>
+<p class="example-note">The in-memory repository is used exclusively for educational purposes. It does not provide durable persistence, recovery after process termination or production-grade transaction guarantees.</p>
+<h3>6.6 Preserving and replaying a historical decision</h3>
+<p>One of the advantages of an explicitly modelled Functional Core is the ability to evaluate a decision using previously recorded information.</p>
+<p>Consider an assessment originally processed under a lending policy of 70 percent.</p>
+<p>Six months later, assume that the hypothetical lending policy has changed to 65 percent.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Effect of a policy revision">
+<table aria-label="Effect of a policy revision" class="comparison">
+<thead><tr><th scope="col">Parameter</th><th scope="col">Original policy</th><th scope="col">Revised policy</th></tr></thead>
+<tbody>
+<tr><th scope="row">Policy version</th><td>GL-POLICY-1</td><td>GL-POLICY-2</td></tr>
+<tr><th scope="row">Collateral value</th><td>₹1,46,560.00</td><td>₹1,46,560.00</td></tr>
+<tr><th scope="row">LTV ratio</th><td>70%</td><td>65%</td></tr>
+<tr><th scope="row">Lending ceiling</th><td>₹1,02,592.00</td><td>₹95,264.00</td></tr>
+<tr><th scope="row">Requested amount</th><td>₹1,10,000.00</td><td>₹1,10,000.00</td></tr>
+<tr><th scope="row">Excess amount</th><td>₹7,408.00</td><td>₹14,736.00</td></tr>
+<tr><th scope="row">Outcome</th><td>Manual review</td><td>Manual review</td></tr>
+</tbody>
+</table>
+</div>
+<p>Although the final classification remains the same, the underlying financial calculation has changed.</p>
+<p>A historical replay must use the original assessment facts and the original policy.</p>
+<pre tabindex="0" aria-label="Java excerpt"><code>LendingDecision replayAssessment(String assessmentId) {
+    DecisionSnapshot snapshot = snapshots.get(assessmentId);
+    if (snapshot == null) {
+        throw new IllegalArgumentException("Unknown assessment: " + assessmentId);
+    }
+    return reconstruct(snapshot);
+}
+
+private static LendingDecision reconstruct(DecisionSnapshot snapshot) {
+    return switch (snapshot.calculationVersion()) {
+        case GoldLoanCore.VERSION -&gt;
+            GoldLoanCore.evaluate(snapshot.facts(), snapshot.policy());
+        default -&gt; throw new IllegalArgumentException(
+            "Unsupported calculation: " + snapshot.calculationVersion()
+        );
+    };
+}</code></pre>
+<p>The original policy remains available through the assessment snapshot, independently of the currently active lending policy.</p>
+<p>The reconstructed decision can therefore be compared with the original result.</p>
+<p>In a production implementation, historical decision logic must also remain available through an appropriate version management strategy.</p>
+<p>The version identifier selects an implementation. It cannot preserve the code itself. This example supports only GL-CALC-1 and rejects unknown versions.</p>
+<blockquote>“Preserving the result tells us what happened. Preserving the facts and decision logic allows us to explain how it happened.”</blockquote>
+<h3>6.7 Complete executable Java 21 implementation</h3>
+<p>The following example brings together the immutable domain model, business invariants, Functional Core, Imperative Shell and historical decision replay.</p>
+<p>The application can be executed using Java 21 without Spring Boot, Maven, Gradle or external libraries.</p>
+<details class="demo">
+<summary>View complete Java 21 source code</summary>
+<div class="source-tools">
+<code>GoldLoanAssessmentDemo.java</code>
+<button type="button" id="copy-demo" hidden>Copy code</button>
+<span id="copy-status" role="status"></span>
+</div>
+<pre tabindex="0" aria-label="Complete Java source"><code id="demo-source">import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public final class GoldLoanAssessmentDemo {
+    private static String required(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        return value;
+    }
+
+    private static BigDecimal positive(BigDecimal value, String name) {
+        if (value == null || value.signum() &lt;= 0) {
+            throw new IllegalArgumentException(name + " must be positive");
+        }
+        return value.stripTrailingZeros();
+    }
+
+    private static BigDecimal ratio(BigDecimal value, String name) {
+        if (positive(value, name).compareTo(BigDecimal.ONE) &gt; 0) {
+            throw new IllegalArgumentException(name + " must not exceed one");
+        }
+        return value.stripTrailingZeros();
+    }
+
+    record LoanApplication(String assessmentId, BigDecimal requestedAmount) {
+        LoanApplication {
+            required(assessmentId, "Assessment ID");
+            positive(requestedAmount, "Requested amount");
+            try {
+                requestedAmount = requestedAmount.setScale(2, RoundingMode.UNNECESSARY);
+            } catch (ArithmeticException ex) {
+                throw new IllegalArgumentException("Use whole paise", ex);
+            }
+        }
+    }
+
+    record GoldAssessment(
+            BigDecimal netWeightInGrams,
+            BigDecimal purityRatio,
+            BigDecimal referenceRatePerGram) {
+        GoldAssessment {
+            netWeightInGrams = positive(netWeightInGrams, "Net weight");
+            purityRatio = ratio(purityRatio, "Purity");
+            referenceRatePerGram = positive(referenceRatePerGram, "Rate");
+        }
+    }
+
+    record LendingPolicy(
+            String version, BigDecimal ltvRatio,
+            int monetaryScale, RoundingMode roundingMode) {
+        LendingPolicy {
+            required(version, "Policy version");
+            ltvRatio = ratio(ltvRatio, "LTV ratio");
+            if (monetaryScale != 2 || roundingMode != RoundingMode.DOWN) {
+                throw new IllegalArgumentException("Expected scale 2 and DOWN");
+            }
+        }
+    }
+
+    record AssessmentFacts(LoanApplication application, GoldAssessment gold) {
+        AssessmentFacts {
+            Objects.requireNonNull(application, "Loan application");
+            Objects.requireNonNull(gold, "Gold assessment");
+        }
+    }
+
+    enum AssessmentOutcome { APPROVED, MANUAL_REVIEW }
+
+    enum DecisionReason { WITHIN_LENDING_CEILING, EXCEEDS_LENDING_CEILING }
+
+    record LendingDecision(
+            BigDecimal pureGoldWeight,
+            BigDecimal collateralValue,
+            BigDecimal lendingCeiling,
+            BigDecimal requestedAmount,
+            BigDecimal excessAmount,
+            AssessmentOutcome outcome,
+            DecisionReason reason) {
+        LendingDecision {
+            positive(pureGoldWeight, "Pure gold weight");
+            positive(collateralValue, "Collateral value");
+            positive(requestedAmount, "Requested amount");
+            Objects.requireNonNull(lendingCeiling, "Lending ceiling");
+            Objects.requireNonNull(excessAmount, "Excess amount");
+            Objects.requireNonNull(outcome, "Outcome");
+            Objects.requireNonNull(reason, "Reason");
+            if (lendingCeiling.signum() &lt; 0 || excessAmount.signum() &lt; 0) {
+                throw new IllegalArgumentException("Negative ceiling or excess");
+            }
+        }
+    }
+
+    record DecisionSnapshot(
+            AssessmentFacts facts,
+            LendingPolicy policy,
+            String calculationVersion,
+            LendingDecision originalDecision) {
+        DecisionSnapshot {
+            Objects.requireNonNull(facts, "Assessment facts");
+            Objects.requireNonNull(policy, "Lending policy");
+            required(calculationVersion, "Calculation version");
+            Objects.requireNonNull(originalDecision, "Original decision");
+        }
+    }
+
+    static final class GoldLoanCore {
+        static final String VERSION = "GL-CALC-1";
+
+        static BigDecimal calculatePureGoldWeight(
+                GoldAssessment gold) {
+
+            return gold.netWeightInGrams()
+                .multiply(gold.purityRatio());
+        }
+
+        static BigDecimal calculateCollateralValue(
+                BigDecimal pureGoldWeight,
+                BigDecimal referenceRate) {
+
+            return pureGoldWeight.multiply(referenceRate);
+        }
+
+        static BigDecimal calculateLendingCeiling(
+                BigDecimal collateralValue,
+                LendingPolicy policy) {
+
+            return collateralValue
+                .multiply(policy.ltvRatio())
+                .setScale(
+                    policy.monetaryScale(),
+                    policy.roundingMode()
+                );
+        }
+
+        static AssessmentOutcome evaluateRequest(
+                BigDecimal requestedAmount,
+                BigDecimal lendingCeiling) {
+
+            return requestedAmount.compareTo(lendingCeiling) &lt;= 0
+                ? AssessmentOutcome.APPROVED
+                : AssessmentOutcome.MANUAL_REVIEW;
+        }
+
+        static LendingDecision evaluate(
+                AssessmentFacts facts,
+                LendingPolicy policy) {
+
+            GoldAssessment gold = facts.gold();
+
+            BigDecimal requested =
+                facts.application().requestedAmount();
+
+            BigDecimal pureWeight =
+                calculatePureGoldWeight(gold);
+
+            BigDecimal collateralValue =
+                calculateCollateralValue(
+                    pureWeight,
+                    gold.referenceRatePerGram()
+                );
+
+            BigDecimal ceiling =
+                calculateLendingCeiling(
+                    collateralValue,
+                    policy
+                );
+
+            AssessmentOutcome outcome =
+                evaluateRequest(requested, ceiling);
+
+            BigDecimal excess =
+                requested.subtract(ceiling)
+                    .max(BigDecimal.ZERO);
+
+            DecisionReason reason = switch (outcome) {
+                case APPROVED -&gt;
+                    DecisionReason.WITHIN_LENDING_CEILING;
+                case MANUAL_REVIEW -&gt;
+                    DecisionReason.EXCEEDS_LENDING_CEILING;
+            };
+
+            return new LendingDecision(
+                pureWeight,
+                collateralValue,
+                ceiling,
+                requested,
+                excess,
+                outcome,
+                reason
+            );
+        }
+    }
+
+    static final class GoldLoanShell {
+        private final Map&lt;String, DecisionSnapshot&gt; snapshots =
+            new ConcurrentHashMap&lt;&gt;();
+        private final AtomicInteger notifications = new AtomicInteger();
+        private volatile LendingPolicy currentPolicy;
+
+        GoldLoanShell(LendingPolicy policy) {
+            changePolicy(policy);
+        }
+
+        void changePolicy(LendingPolicy policy) {
+            currentPolicy = Objects.requireNonNull(policy, "Current policy");
+        }
+
+        LendingDecision assess(AssessmentFacts facts) {
+            String id = facts.application().assessmentId();
+            LendingPolicy policy = currentPolicy;
+            LendingDecision decision = GoldLoanCore.evaluate(facts, policy);
+            DecisionSnapshot candidate = new DecisionSnapshot(
+                facts, policy, GoldLoanCore.VERSION, decision
+            );
+
+            DecisionSnapshot existing = snapshots.putIfAbsent(id, candidate);
+            if (existing != null) {
+                if (!existing.facts().equals(facts)) {
+                    throw new IllegalArgumentException("Conflicting facts for " + id);
+                }
+                return existing.originalDecision();
+            }
+
+            notifications.incrementAndGet();
+            System.out.println("Simulated notification for " + id
+                + ": " + decision.outcome());
+            return decision;
+        }
+
+        LendingDecision replayAssessment(String assessmentId) {
+            DecisionSnapshot snapshot = snapshots.get(assessmentId);
+            if (snapshot == null) {
+                throw new IllegalArgumentException("Unknown assessment: " + assessmentId);
+            }
+            return reconstruct(snapshot);
+        }
+
+        private static LendingDecision reconstruct(DecisionSnapshot snapshot) {
+            return switch (snapshot.calculationVersion()) {
+                case GoldLoanCore.VERSION -&gt;
+                    GoldLoanCore.evaluate(snapshot.facts(), snapshot.policy());
+                default -&gt; throw new IllegalArgumentException(
+                    "Unsupported calculation: " + snapshot.calculationVersion()
+                );
+            };
+        }
+    }
+
+    private static BigDecimal decimal(String text) {
+        return new BigDecimal(text);
+    }
+
+    private static AssessmentFacts facts(String amount) {
+        return new AssessmentFacts(
+            new LoanApplication("GLA-2026-00417", decimal(amount)),
+            new GoldAssessment(decimal("20"), decimal("0.916"), decimal("8000"))
+        );
+    }
+
+    private static int checks;
+
+    private static void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+        checks++;
+    }
+
+    private static void reject(String label, Runnable operation) {
+        try {
+            operation.run();
+        } catch (IllegalArgumentException | NullPointerException expected) {
+            checks++;
+            return;
+        }
+        throw new AssertionError("Expected rejection: " + label);
+    }
+
+    private static void verifyInputs() {
+        BigDecimal one = BigDecimal.ONE;
+        BigDecimal zero = BigDecimal.ZERO;
+        BigDecimal high = decimal("1.01");
+        reject("blank ID", () -&gt; new LoanApplication(" ", one));
+        reject("null ID", () -&gt; new LoanApplication(null, one));
+        reject("null amount", () -&gt; new LoanApplication("A", null));
+        reject("negative request", () -&gt; facts("-1000.00"));
+        reject("zero request", () -&gt; facts("0"));
+        reject("fractional paisa", () -&gt; facts("10.001"));
+        for (BigDecimal bad : new BigDecimal[] {null, zero, one.negate()}) {
+            reject("weight", () -&gt; new GoldAssessment(bad, one, one));
+            reject("rate", () -&gt; new GoldAssessment(one, one, bad));
+            reject("purity", () -&gt; new GoldAssessment(one, bad, one));
+            reject("LTV", () -&gt; new LendingPolicy("P", bad, 2, RoundingMode.DOWN));
+        }
+        reject("purity above one", () -&gt; new GoldAssessment(one, high, one));
+        reject("LTV above one", () -&gt; new LendingPolicy("P", high, 2, RoundingMode.DOWN));
+        reject("version", () -&gt; new LendingPolicy("", one, 2, RoundingMode.DOWN));
+        reject("scale", () -&gt; new LendingPolicy("P", one, 3, RoundingMode.DOWN));
+        reject("mode", () -&gt; new LendingPolicy("P", one, 2, RoundingMode.UP));
+        reject("null mode", () -&gt; new LendingPolicy("P", one, 2, null));
+        reject("missing application", () -&gt; new AssessmentFacts(null, facts("1").gold()));
+        reject("missing gold", () -&gt; new AssessmentFacts(facts("1").application(), null));
+        System.out.println("Invalid inputs rejected, including -1000.00 and 10.001");
+    }
+
+    private static void verifyRequest(
+            String amount, LendingPolicy policy, AssessmentOutcome expected) {
+        LendingDecision result = GoldLoanCore.evaluate(facts(amount), policy);
+        check(result.outcome() == expected, amount);
+        boolean approved = expected == AssessmentOutcome.APPROVED;
+        check(result.reason() == (approved
+            ? DecisionReason.WITHIN_LENDING_CEILING
+            : DecisionReason.EXCEEDS_LENDING_CEILING), "Reason " + amount);
+        check(result.excessAmount().compareTo(
+            approved ? BigDecimal.ZERO : decimal("0.01")) == 0, "Excess " + amount);
+        System.out.println(amount + " -&gt; " + result.outcome());
+    }
+
+    public static void main(String[] args) {
+        LendingPolicy first = new LendingPolicy(
+            "GL-POLICY-1", decimal("0.70"), 2, RoundingMode.DOWN);
+        GoldLoanShell shell = new GoldLoanShell(first);
+        AssessmentFacts request = facts("110000.00");
+        String id = request.application().assessmentId();
+        LendingDecision original = shell.assess(request);
+        DecisionSnapshot saved = shell.snapshots.get(id);
+
+        check(original.pureGoldWeight().compareTo(decimal("18.32")) == 0, "Weight");
+        check(original.collateralValue().compareTo(decimal("146560")) == 0, "Value");
+        check(original.lendingCeiling().equals(decimal("102592.00")), "Ceiling");
+        check(original.excessAmount().equals(decimal("7408.00")), "Excess");
+        check(original.outcome() == AssessmentOutcome.MANUAL_REVIEW, "Original");
+        check(original.reason() == DecisionReason.EXCEEDS_LENDING_CEILING, "Reason");
+        System.out.println("Original ceiling: " + original.lendingCeiling()
+            + ", excess: " + original.excessAmount());
+
+        verifyRequest("100000.00", first, AssessmentOutcome.APPROVED);
+        verifyRequest("102591.99", first, AssessmentOutcome.APPROVED);
+        verifyRequest("102592.00", first, AssessmentOutcome.APPROVED);
+        verifyRequest("102592.01", first, AssessmentOutcome.MANUAL_REVIEW);
+        verifyInputs();
+
+        LendingPolicy full = new LendingPolicy(
+            "TEST", BigDecimal.ONE, 2, RoundingMode.DOWN);
+        GoldAssessment pure = new GoldAssessment(
+            BigDecimal.ONE, BigDecimal.ONE, decimal("1.999"));
+        check(GoldLoanCore.evaluate(new AssessmentFacts(request.application(), pure),
+            full).lendingCeiling().equals(decimal("1.99")), "Round down only at end");
+
+        check(shell.assess(facts("110000.000")).equals(original), "Same request");
+        reject("conflicting request", () -&gt; shell.assess(facts("100000")));
+        LendingPolicy revised = new LendingPolicy(
+            "GL-POLICY-2", decimal("0.65"), 2, RoundingMode.DOWN);
+        shell.changePolicy(revised);
+        LendingDecision current = GoldLoanCore.evaluate(request, shell.currentPolicy);
+        check(current.lendingCeiling().equals(decimal("95264.00")), "Revised ceiling");
+        check(current.excessAmount().equals(decimal("14736.00")), "Revised excess");
+        check(current.outcome() == AssessmentOutcome.MANUAL_REVIEW, "Revised outcome");
+        System.out.println("Revised ceiling: " + current.lendingCeiling()
+            + ", excess: " + current.excessAmount());
+
+        check(shell.assess(request).equals(original), "Retry after revision");
+        check(shell.snapshots.get(id) == saved &amp;&amp; saved.policy().equals(first),
+            "Original snapshot retained");
+        check(shell.snapshots.size() == 1 &amp;&amp; shell.notifications.get() == 1,
+            "No duplicate effects");
+        System.out.println("Retry returned original decision; conflict rejected");
+
+        reject("missing snapshot", () -&gt; shell.replayAssessment("UNKNOWN"));
+        reject("unknown version", () -&gt; GoldLoanShell.reconstruct(
+            new DecisionSnapshot(request, first, "UNKNOWN", original)));
+        LendingDecision replay = shell.replayAssessment(id);
+        check(replay.equals(original), "Replay mismatch");
+        check(shell.snapshots.size() == 1 &amp;&amp; shell.snapshots.get(id) == saved,
+            "Replay changed storage");
+        check(shell.notifications.get() == 1, "Replay sent a notification");
+        System.out.println("Replay ceiling: " + replay.lendingCeiling()
+            + ", matches original: " + replay.equals(original));
+        System.out.println("Snapshots: " + shell.snapshots.size()
+            + ", notifications: " + shell.notifications.get());
+        System.out.println(checks + " checks passed");
+    }
+}
+</code></pre>
+</details>
+<script>
+(() => {
+  const source = document.getElementById('demo-source');
+  const button = document.getElementById('copy-demo');
+  const status = document.getElementById('copy-status');
+  let timer;
+  button.hidden = false;
+  button.addEventListener('click', async () => {
+    clearTimeout(timer);
+    status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+    } catch {
+      const pre = source.parentElement;
+      const manual = document.createElement('textarea');
+      manual.readOnly = true;
+      manual.wrap = 'off';
+      manual.setAttribute('aria-label', 'Select and copy the complete Java source');
+      manual.value = source.textContent;
+      pre.hidden = true;
+      pre.after(manual);
+      manual.focus({preventScroll:true});
+      manual.select();
+      function restore() {
+        manual.remove();
+        pre.hidden = false;
+      }
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        // Leave the source selected for manual copying.
+      }
+      if (!copied) {
+        status.textContent = 'Code selected. Press Ctrl+C or ⌘C, or use your device’s Copy command.';
+        manual.addEventListener('blur', () => {
+          restore();
+          status.textContent = '';
+        }, {once:true});
+        return;
+      }
+      restore();
+      button.focus({preventScroll:true});
+    }
+    status.textContent = 'Copied';
+    timer = setTimeout(() => { status.textContent = ''; }, 2500);
+  });
+})();
+</script>
+<h3>6.8 Executing the application</h3>
+<p>Save the complete source code as:</p>
+<p><code>GoldLoanAssessmentDemo.java</code></p>
+<p>Use a Java 21 JDK for the following commands. Run them in the directory containing the saved file.</p>
+<p>Verify the installed Java version.</p>
+<pre tabindex="0" aria-label="Command"><code>java --version</code></pre>
+<p>Compile the application.</p>
+<pre tabindex="0" aria-label="Command"><code>javac --release 21 -encoding UTF-8 GoldLoanAssessmentDemo.java</code></pre>
+<p>Run the application.</p>
+<pre tabindex="0" aria-label="Command"><code>java GoldLoanAssessmentDemo</code></pre>
+<p>Alternatively, launch the source file directly.</p>
+<pre tabindex="0" aria-label="Command"><code>java GoldLoanAssessmentDemo.java</code></pre>
+<p>Both execution modes produced the following output on JDK 21.0.7.</p>
+<pre tabindex="0" aria-label="Verified console output"><code>Simulated notification for GLA-2026-00417: MANUAL_REVIEW
+Original ceiling: 102592.00, excess: 7408.00
+100000.00 -&gt; APPROVED
+102591.99 -&gt; APPROVED
+102592.00 -&gt; APPROVED
+102592.01 -&gt; MANUAL_REVIEW
+Invalid inputs rejected, including -1000.00 and 10.001
+Revised ceiling: 95264.00, excess: 14736.00
+Retry returned original decision; conflict rejected
+Replay ceiling: 102592.00, matches original: true
+Snapshots: 1, notifications: 1
+58 checks passed
+</code></pre>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Assessment boundary checks">
+<table aria-label="Assessment boundary checks" class="comparison">
+<thead><tr><th scope="col">Scenario</th><th scope="col">Requested amount</th><th scope="col">Expected outcome</th></tr></thead>
+<tbody>
+<tr><th scope="row">Below lending ceiling</th><td>₹1,00,000.00</td><td>Approved</td></tr>
+<tr><th scope="row">One paisa below lending ceiling</th><td>₹1,02,591.99</td><td>Approved</td></tr>
+<tr><th scope="row">Exactly at lending ceiling</th><td>₹1,02,592.00</td><td>Approved</td></tr>
+<tr><th scope="row">One paisa above lending ceiling</th><td>₹1,02,592.01</td><td>Manual review</td></tr>
+<tr><th scope="row">Original assessment</th><td>₹1,10,000.00</td><td>Manual review</td></tr>
+<tr><th scope="row">Negative requested amount</th><td>−₹1,000.00</td><td>Validation failure</td></tr>
+</tbody>
+</table>
+</div>
+<table aria-label="Historical verification results">
+<thead><tr><th scope="col">Verification</th><th scope="col">Expected result</th></tr></thead>
+<tbody>
+<tr><td>Original lending ceiling</td><td>₹1,02,592.00</td></tr>
+<tr><td>Revised lending ceiling</td><td>₹95,264.00</td></tr>
+<tr><td>Replayed lending ceiling</td><td>₹1,02,592.00</td></tr>
+<tr><td>Original decision matches replay</td><td>Yes</td></tr>
+<tr><td>Additional assessment created during replay</td><td>No</td></tr>
+<tr><td>Additional notification during replay</td><td>No</td></tr>
+</tbody>
+</table>
+<h3>6.9 Traditional service versus FC/IS</h3>
+<p>Having implemented both approaches, we can now compare their characteristics.</p>
+<div class="comparison-scroll" tabindex="0" role="region" aria-label="Comparison of the two assessment implementations">
+<table aria-label="Comparison of the two assessment implementations" class="comparison">
+<thead><tr><th scope="col">Characteristic</th><th scope="col">Traditional example</th><th scope="col">FC/IS implementation</th></tr></thead>
+<tbody>
+<tr><th scope="row">Business calculations</th><td>Embedded in service workflow</td><td>Isolated in the Functional Core</td></tr>
+<tr><th scope="row">Financial inputs</th><td>Retrieved during execution</td><td>Explicitly supplied</td></tr>
+<tr><th scope="row">External dependencies</th><td>Interleaved with calculations</td><td>Coordinated by the shell</td></tr>
+<tr><th scope="row">Business rule testing</th><td>Requires handling service dependencies</td><td>Direct isolated evaluation</td></tr>
+<tr><th scope="row">Domain modelling</th><td>Application-oriented</td><td>Explicit immutable domain values</td></tr>
+<tr><th scope="row">Decision reasoning</th><td>Implicit in control flow</td><td>Explicit outcome and reason</td></tr>
+<tr><th scope="row">Historical verification</th><td>Dependent on captured historical data and service design</td><td>Supported through preserved facts and versioned logic</td></tr>
+<tr><th scope="row">Side effects</th><td>Interleaved with business operations</td><td>Managed separately</td></tr>
+<tr><th scope="row">Infrastructure replacement</th><td>May affect business workflow</td><td>Core can remain unchanged</td></tr>
+<tr><th scope="row">Implementation complexity</th><td>Lower initial structural overhead</td><td>Additional domain modelling and boundaries</td></tr>
+</tbody>
+</table>
+</div>
+<p>Both implementations are capable of supporting the same business requirements.</p>
+<p>The difference lies in how responsibilities are organised and how independently the business rules can be evaluated.</p>
+<p>A conventional service can also be designed for testability and historical replay. FC/IS provides an explicit structure for separating these concerns.</p>
+<h3>6.10 An architectural observation</h3>
+<p>One of the aspects I find particularly valuable in this implementation is the ability to execute the complete lending calculation without starting an application framework or establishing a database connection.</p>
+<p>The calculation depends on assessment facts and business rules.</p>
+<p>The surrounding infrastructure is responsible for providing those facts and managing the consequences of the resulting decision.</p>
+<blockquote>“If I can evaluate a lending decision, explain its outcome and reproduce it using historical facts without reconnecting to the original operational systems, I have established a meaningful boundary around the business logic.”</blockquote>
+<p>The example deliberately uses an in-memory repository to keep the architectural responsibilities visible.</p>
+<p>An enterprise application will require durable persistence, transaction management, external integrations, operational monitoring and failure recovery.</p>
+<p>In the next section, we will examine how the same Functional Core can be integrated into a Spring Boot application while preserving its independence from infrastructure concerns.</p>
+<p><strong>Integrating FC/IS with Spring Boot</strong></p>
+</section>
+<section id="spring-boot">
+<h2>07. Integrating FC/IS with Spring Boot</h2>
+<p class="draft">Draft — content to follow.</p>
+</section>
+<section id="testing">
+<h2>08. Testing Without Infrastructure Dependencies</h2>
+<p class="draft">Draft — content to follow.</p>
+</section>
+<section id="trade-offs">
+<h2>09. Architectural Trade-offs and Limitations</h2>
+<p class="draft">Draft — content to follow.</p>
+</section>
+<section id="perspective">
+<h2>10. My Architectural Perspective</h2>
+<p class="draft">Draft — content to follow.</p>
+</section>
+<section id="conclusion">
+<h2>11. Conclusion</h2>
+<p class="draft">Draft — content to follow.</p>
+</section>
+</div>
+</div>
+</article>
+<a class="back-link" href="../index.html#articles">← Back to articles</a>
+</main>
+<footer>© Vijayagopal S.<a href="#top">Back to top</a></footer>
+<script src="navigation.js"></script>
+</body>
+</html>
