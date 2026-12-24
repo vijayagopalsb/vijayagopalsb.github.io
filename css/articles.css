@@ -81,7 +81,7 @@
   .reading .contents button::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
   .reading .contents button[aria-expanded=true]::after{transform:rotate(225deg)}
   .reading .contents.enhanced ol{position:absolute;top:100%;width:100%;margin:0;background:white;border-bottom:1px solid #dce2dd;max-height:calc(100dvh - var(--header-height) - 60px)}
-  .reading .contents button[aria-expanded=false] + ol{display:none}
+  .reading .contents.enhanced button[aria-expanded=false] + ol{display:none}
   .reading .contents a{padding-block:12px}
   .reading .enhanced + .chapters section{scroll-margin-top:54px}
 }
@@ -91,6 +91,8 @@
 .reading .draft,.reading figcaption{font:italic 16px/1.6 Arial,sans-serif;color:#496657}
 .reading pre{overflow-x:auto;padding:20px;background:#f2f6f3;color:#172e26;font:15px/1.6 Consolas,monospace;border-radius:8px}
 .reading aside{border-left:2px solid #8daa8c;padding-left:16px;font-size:16px}
+.reading .publication-note{margin-top:28px;padding:20px 0 0;border:0;border-top:1px solid #d5d5d5;color:#555}
+.reading .publication-note h2{font-size:21px;line-height:1.3;margin-bottom:8px}
 .reading aside strong{display:block;color:#204d3d}
 .reading figure{margin:28px 0;text-align:center}
 .reading figure :is(img,svg){max-width:100%;height:auto}
@@ -106,7 +108,7 @@
 :is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) table{width:100%;table-layout:fixed;border-collapse:collapse;line-height:1.5;margin:24px 0}
 :is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) :is(th,td){border:1px solid #dce2dd;padding:clamp(8px,2vw,14px);text-align:left;vertical-align:top}
 :is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) th{background:#f2f6f3}
-:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) blockquote{border-left:2px solid #8daa8c;background:#f2f6f3;margin:22px 0;padding:16px 20px}
+:is(#introduction,#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) blockquote{border-left:2px solid #8daa8c;background:#f2f6f3;margin:22px 0;padding:16px 20px}
 :is(#service-classes,#pure-functions,#side-effects,#java-21) .example-note{font:italic 15px/1.6 Arial,sans-serif;color:#496657}
 :is(#service-classes,#pure-functions) .assessment{margin:24px 0;padding:16px clamp(12px,3vw,24px);background:#f2f6f3;line-height:1.5}
 :is(#service-classes,#pure-functions) .assessment dt{font-weight:600}

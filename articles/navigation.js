@@ -1,7 +1,9 @@
 const contents = document.querySelector('.reading .contents');
 const toggle = contents.querySelector('button');
 const list = contents.querySelector('ol');
-const links = [...list.querySelectorAll('a')];
+const links = [...list.querySelectorAll('li:not([hidden]) a')].filter(link =>
+  document.getElementById(link.hash.slice(1))?.hidden === false
+);
 const sections = links.map(link => document.getElementById(link.hash.slice(1)));
 const compact = matchMedia('(max-width: 1023px)');
 

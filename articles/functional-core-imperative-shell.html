@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Functional Core, Imperative Shell with Java 21 and Spring Boot | Vijayagopal S.</title>
-<meta name="description" content="A draft introduction to Functional Core, Imperative Shell with a Java 21 example separating a business rule from database access and other side effects.">
-<meta name="robots" content="noindex">
+<title>Functional Core, Imperative Shell with Java 21 | Vijayagopal S.</title>
+<meta name="description" content="Explore Functional Core, Imperative Shell (FC/IS) with Java 21 through a gold loan assessment example covering pure functions, side effects and decision replay.">
 <link rel="stylesheet" href="../css/site.css">
 <link rel="stylesheet" href="../css/articles.css">
 </head>
@@ -32,17 +31,26 @@
 <li><a href="#pure-functions">Pure Functions and Determinism</a></li>
 <li><a href="#side-effects">Understanding Side Effects</a></li>
 <li><a href="#java-21">A Practical Java 21 Implementation</a></li>
-<li><a href="#spring-boot">Integrating FC/IS with Spring Boot</a></li>
-<li><a href="#testing">Testing Without Infrastructure Dependencies</a></li>
-<li><a href="#trade-offs">Architectural Trade-offs and Limitations</a></li>
-<li><a href="#perspective">My Architectural Perspective</a></li>
-<li><a href="#conclusion">Conclusion</a></li>
+<li hidden><a href="#spring-boot">Integrating FC/IS with Spring Boot</a></li>
+<li hidden><a href="#testing">Testing Without Infrastructure Dependencies</a></li>
+<li hidden><a href="#trade-offs">Architectural Trade-offs and Limitations</a></li>
+<li hidden><a href="#perspective">My Architectural Perspective</a></li>
+<li hidden><a href="#conclusion">Conclusion</a></li>
 </ol>
 </nav>
 <div class="chapters">
 <section id="introduction">
 <h2>01. Introduction</h2>
-<p>Should this order ship for free? The answer may depend on the order total and the customer’s membership status. In Functional Core, Imperative Shell (FC/IS), the shell loads those facts and passes them to a pure function. The core returns a shipping fee, and the shell decides when to save it. You can test the pricing rule without starting Spring or connecting to a database.</p>
+<p>Should a gold loan application be approved if the requested amount exceeds the permissible lending ceiling by just one paisa?</p>
+<p>Answering this question requires a business decision. Retrieving the gold valuation, obtaining the applicable lending policy, recording the decision and notifying the customer involve separate responsibilities.</p>
+<p>In enterprise applications, these responsibilities are frequently implemented within the same service method. As business requirements evolve, identifying, testing and maintaining individual business rules can become increasingly challenging.</p>
+<p>Functional Core, Imperative Shell (FC/IS) is an architectural pattern that provides a practical approach to separating business calculations and decisions from infrastructure interactions and side effects.</p>
+<p>In this article, I explore how this pattern can be applied to a hypothetical gold loan assessment system using Java 21.</p>
+<p>Beginning with a conventional Spring Boot service, we progressively examine pure functions, determinism, immutability, side effects, business invariants and the separation of architectural responsibilities.</p>
+<p>The article also explores an important question in financial software engineering.</p>
+<blockquote>“Can we reproduce a historical lending decision without repeating the original business transaction?”</blockquote>
+<p>The discussion leads to a complete, executable Java 21 implementation demonstrating how business decisions can be evaluated, explained and reproduced independently of the surrounding infrastructure.</p>
+<p>The financial scenarios and lending policies used throughout this article are illustrative and have been designed exclusively to explain software engineering concepts.</p>
 </section>
 <section id="service-classes">
 <h2>02. The Problem with Traditional Service Classes</h2>
@@ -1942,29 +1950,35 @@ Snapshots: 1, notifications: 1
 <blockquote>“If I can evaluate a lending decision, explain its outcome and reproduce it using historical facts without reconnecting to the original operational systems, I have established a meaningful boundary around the business logic.”</blockquote>
 <p>The example deliberately uses an in-memory repository to keep the architectural responsibilities visible.</p>
 <p>An enterprise application will require durable persistence, transaction management, external integrations, operational monitoring and failure recovery.</p>
-<p>In the next section, we will examine how the same Functional Core can be integrated into a Spring Boot application while preserving its independence from infrastructure concerns.</p>
-<p><strong>Integrating FC/IS with Spring Boot</strong></p>
+<p>The implementation demonstrates how a lending decision can be evaluated independently, verified against business rules and reproduced using historical assessment facts.</p>
+<p>The same architectural principles can be extended to enterprise applications involving persistent storage, transaction management, external integrations and distributed workflows.</p>
 </section>
-<section id="spring-boot">
+<!-- To publish a completed section, remove data-draft and hidden here and hidden on its matching contents list item. -->
+<section id="spring-boot" data-draft hidden>
 <h2>07. Integrating FC/IS with Spring Boot</h2>
 <p class="draft">Draft — content to follow.</p>
 </section>
-<section id="testing">
+<section id="testing" data-draft hidden>
 <h2>08. Testing Without Infrastructure Dependencies</h2>
 <p class="draft">Draft — content to follow.</p>
 </section>
-<section id="trade-offs">
+<section id="trade-offs" data-draft hidden>
 <h2>09. Architectural Trade-offs and Limitations</h2>
 <p class="draft">Draft — content to follow.</p>
 </section>
-<section id="perspective">
+<section id="perspective" data-draft hidden>
 <h2>10. My Architectural Perspective</h2>
 <p class="draft">Draft — content to follow.</p>
 </section>
-<section id="conclusion">
+<section id="conclusion" data-draft hidden>
 <h2>11. Conclusion</h2>
 <p class="draft">Draft — content to follow.</p>
 </section>
+<!-- Remove this note when the article is complete. -->
+<aside class="publication-note" aria-labelledby="further-reading">
+<h2 id="further-reading">Further reading</h2>
+<p>This article is being developed progressively. Upcoming sections will explore Spring Boot integration, automated testing, architectural trade-offs and practical considerations for adopting FC/IS in enterprise applications.</p>
+</aside>
 </div>
 </div>
 </article>
