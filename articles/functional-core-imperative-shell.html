@@ -31,7 +31,7 @@
 <li><a href="#pure-functions">Pure Functions and Determinism</a></li>
 <li><a href="#side-effects">Understanding Side Effects</a></li>
 <li><a href="#java-21">A Practical Java 21 Implementation</a></li>
-<li hidden><a href="#spring-boot">Integrating FC/IS with Spring Boot</a></li>
+<li><a href="#spring-boot">Integrating FC/IS with Spring Boot</a></li>
 <li hidden><a href="#testing">Testing Without Infrastructure Dependencies</a></li>
 <li hidden><a href="#trade-offs">Architectural Trade-offs and Limitations</a></li>
 <li hidden><a href="#perspective">My Architectural Perspective</a></li>
@@ -1953,11 +1953,199 @@ Snapshots: 1, notifications: 1
 <p>The implementation demonstrates how a lending decision can be evaluated independently, verified against business rules and reproduced using historical assessment facts.</p>
 <p>The same architectural principles can be extended to enterprise applications involving persistent storage, transaction management, external integrations and distributed workflows.</p>
 </section>
-<!-- To publish a completed section, remove data-draft and hidden here and hidden on its matching contents list item. -->
-<section id="spring-boot" data-draft hidden>
+<section id="spring-boot">
 <h2>07. Integrating FC/IS with Spring Boot</h2>
-<p class="draft">Draft — content to follow.</p>
+<p>Suppose we restart the application in Section 06 and receive a retry for <code>GLA-2026-00417</code>. The in-memory map is empty. The current lending ratio is now 65%. Should the customer’s original request be assessed again?</p>
+<p>For the same request, we want the original decision. Recalculating with today’s policy would lower the ceiling from ₹1,02,592.00 to ₹95,264.00. Both results say “manual review”, so a check that compares only the outcome would miss the change.</p>
+<p>This is where I would start the Spring Boot integration. The calculation already works. What needs to change is how the application obtains a policy, recognises a retry and records the consequences of a new decision.</p>
+<h3>7.1 Keeping the core independent</h3>
+<p>Keep the records, enums and <code>GoldLoanCore</code> from Section 06 together in a plain Java package. The core still accepts <code>AssessmentFacts</code> and a <code>LendingPolicy</code>. It needs neither a Spring annotation nor a connection to a database.</p>
+<p>In the shell, I want to distinguish two operations that sound similar. A retry asks for the result already recorded for a request. A replay asks whether the preserved calculation can reproduce that result.</p>
+<table aria-label="Assessment operations">
+<thead><tr><th scope="col">Operation</th><th scope="col">What the shell does</th></tr></thead>
+<tbody>
+<tr><td>New assessment</td><td>Obtain the applicable policy, evaluate the facts and record the decision.</td></tr>
+<tr><td>Retry</td><td>Check that the facts match and return the saved decision without scheduling another notification.</td></tr>
+<tr><td>Historical replay</td><td>Run the preserved calculation against the stored facts and policy without recording a new assessment.</td></tr>
+</tbody>
+</table>
+<h3>7.2 Defining the dependencies of the shell</h3>
+<p>Assume that an authorised caller supplies the assessment reference and that the application has assembled validated facts from trusted sources. The customer does not choose the valuation or the lending ratio. The same logical request must retain the same reference and facts across retries.</p>
+<pre tabindex="0" aria-label="Policy and storage interfaces"><code>interface PolicySource {
+    LendingPolicy current();
+}
+
+interface AssessmentStore {
+    Optional&lt;DecisionSnapshot&gt; find(String id);
+    void insert(DecisionSnapshot snapshot);
+    void enqueue(String id);
+}</code></pre>
+<p><code>PolicySource</code> supplies the versioned policy for a new assessment. <code>AssessmentStore</code> provides the operations needed to read a snapshot, insert one and queue work for delivery. The core knows neither interface.</p>
+<p class="example-note">These Java 21 excerpts fit a Spring Boot 3 application with Spring JDBC, Jackson and a configured data source. They share the Section 06 domain types. Imports, application startup and the institution-specific policy provider are omitted. The standalone example in Section 06 remains runnable on its own.</p>
+<h3>7.3 Checking for a retry before loading a policy</h3>
+<p>The in-memory demonstration calculates a candidate before calling <code>putIfAbsent</code>. In a service, loading a policy may involve a network call. If a decision already exists, I would avoid making a successful retry depend on the availability of that policy service.</p>
+<pre tabindex="0" aria-label="Spring assessment service"><code>@Service
+class AssessmentService {
+    private final PolicySource policies;
+    private final AssessmentStore store;
+    private final AssessmentWriter writer;
+
+    AssessmentService(PolicySource policies, AssessmentStore store,
+                      AssessmentWriter writer) {
+        this.policies = policies;
+        this.store = store;
+        this.writer = writer;
+    }
+
+    public LendingDecision assess(AssessmentFacts facts) {
+        String id = facts.application().assessmentId();
+
+        return store.find(id)
+            .map(saved -&gt; originalDecision(saved, facts))
+            .orElseGet(() -&gt; assessNew(facts));
+    }
+
+    private LendingDecision originalDecision(
+            DecisionSnapshot saved, AssessmentFacts facts) {
+        if (!saved.facts().equals(facts)) {
+            throw new IllegalArgumentException(
+                "Assessment reference reused with different facts");
+        }
+        return saved.originalDecision();
+    }
+
+    private LendingDecision assessNew(AssessmentFacts facts) {
+        LendingPolicy policy = policies.current();
+        LendingDecision decision = GoldLoanCore.evaluate(facts, policy);
+        writer.record(new DecisionSnapshot(
+            facts, policy, GoldLoanCore.VERSION, decision));
+        return decision;
+    }
+}</code></pre>
+<p>Spring supplies the three collaborators through the constructor. The application registers its policy provider as a bean and discovers the service and repository classes through component scanning. A single constructor makes the required dependencies visible without a field injection step.</p>
+<p>The choice of <code>orElseGet</code> matters. Its supplier runs only when the lookup is empty. Writing <code>orElse(assessNew(facts))</code> would evaluate the argument before the method call, even when a snapshot exists.</p>
+<p>The equality check relies on the normalisation in Section 06. For example, ₹1,10,000.00 and the same amount supplied with an extra trailing zero represent the same monetary request. A different requested amount under the same reference is a conflict.</p>
+<h3>7.4 Choosing the transaction boundary</h3>
+<p>Once the policy and facts are available, the core calculates the decision. The shell now has two local writes to coordinate. It must save the snapshot and leave a durable instruction for a delivery worker to process it.</p>
+<pre tabindex="0" aria-label="Transactional writer"><code>@Service
+class AssessmentWriter {
+    private final AssessmentStore store;
+
+    AssessmentWriter(AssessmentStore store) {
+        this.store = store;
+    }
+
+    @Transactional
+    public void record(DecisionSnapshot snapshot) {
+        store.insert(snapshot);
+        store.enqueue(snapshot.facts().application().assessmentId());
+    }
+}</code></pre>
+<p>The service calls a separate Spring-managed writer so the call crosses Spring’s transaction proxy. In the usual proxy configuration, calling an annotated method directly from another method on the same instance bypasses that interception.</p>
+<p>Assume the caller has no ambient transaction and both writes use the same data source and transaction manager. The transaction then starts at <code>record</code>. A database error propagated as an unchecked Spring data access exception during the second insert rolls back the first insert as well.</p>
+<blockquote>“The transaction protects the decision and the intent to act on it. Delivery is a separate operation.”</blockquote>
+<h3>7.5 Replacing the map with a JDBC adapter</h3>
+<p>For this example, one assessment produces one outbox entry. The entry carries the reference needed to load the immutable snapshot. The following H2 schema keeps that relationship visible.</p>
+<pre tabindex="0" aria-label="H2 database schema"><code>create table assessments (
+    assessment_id varchar(100) primary key,
+    snapshot_json clob not null
+);
+
+create table assessment_outbox (
+    assessment_id varchar(100) primary key
+        references assessments(assessment_id)
+);</code></pre>
+<p>The primary key replaces the map’s protection against overwriting an existing reference. The adapter uses parameterised SQL and stores the snapshot as JSON so that the original facts, policy, calculation version and decision travel together.</p>
+<pre tabindex="0" aria-label="JDBC storage adapter"><code>@Repository
+class JdbcAssessmentStore implements AssessmentStore {
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+
+    JdbcAssessmentStore(JdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
+
+    @Override
+    public Optional&lt;DecisionSnapshot&gt; find(String id) {
+        return jdbc.query(
+            "select snapshot_json from assessments where assessment_id = ?",
+            (row, index) -&gt; decode(row.getString(1)), id
+        ).stream().findFirst();
+    }
+
+    @Override
+    public void insert(DecisionSnapshot snapshot) {
+        try {
+            jdbc.update("insert into assessments " +
+                "(assessment_id, snapshot_json) values (?, ?)",
+                snapshot.facts().application().assessmentId(),
+                json.writeValueAsString(snapshot));
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Cannot encode assessment", ex);
+        }
+    }
+
+    @Override
+    public void enqueue(String id) {
+        jdbc.update(
+            "insert into assessment_outbox (assessment_id) values (?)", id);
+    }
+
+    private DecisionSnapshot decode(String data) {
+        try {
+            return json.readValue(data, DecisionSnapshot.class);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Cannot read assessment", ex);
+        }
+    }
+}</code></pre>
+<p>Keep the snapshot insert-only and restrict updates through database permissions. For long-lived records, preserve the serialisation format or provide readers for earlier schema versions. The format of a stored snapshot and the version of the calculation are separate concerns.</p>
+<p>A delivery worker can read committed outbox entries, load the corresponding snapshots and arrange the required follow-up. If it sends a message and fails before recording success, delivery may happen again. The receiver needs a stable identifier for each logical action, for example the assessment reference together with the action type.</p>
+<p class="example-note">The two tables illustrate the local write boundary. A production dispatcher also needs a way to claim work, track attempts, handle failures and record completion. The example does not implement that worker.</p>
+<h3>7.6 Handling concurrent requests and uncertain outcomes</h3>
+<p>Two requests can both find no snapshot before either transaction commits. The initial lookup saves work on a retry. The database constraint decides which concurrent insert succeeds.</p>
+<table aria-label="Handling assessment outcomes">
+<thead><tr><th scope="col">Observation</th><th scope="col">Response</th></tr></thead>
+<tbody>
+<tr><td>The core returns manual review</td><td>Record the decision normally. The request crossed a business boundary.</td></tr>
+<tr><td>The same reference carries different facts</td><td>Reject the conflicting request and preserve the original assessment.</td></tr>
+<tr><td>A concurrent insert wins</td><td>After rollback, read the committed snapshot in a fresh transaction and compare the facts.</td></tr>
+<tr><td>Commit confirmation is lost</td><td>Reconcile against the authoritative store using the same reference. An absent row may still be inconclusive.</td></tr>
+</tbody>
+</table>
+<p>The writer lets persistence exceptions escape. A recovery handler outside the failed transaction can distinguish an assessment key collision from an unrelated constraint violation. Treating every duplicate-key exception as a successful retry could conceal a failure in the outbox write.</p>
+<p>If a policy lookup fails for a new assessment, no decision has been calculated. If delivery fails after commit, the decision already exists. Retrying delivery should not fetch a new valuation or recalculate the lending ceiling.</p>
+<h3>7.7 Replaying the original assessment</h3>
+<p>For historical verification, the shell needs access to the saved snapshot. It has no reason to ask the current policy provider for a ratio or to call the transactional writer.</p>
+<pre tabindex="0" aria-label="Historical replay service"><code>@Service
+class AssessmentReplay {
+    private final AssessmentStore store;
+
+    AssessmentReplay(AssessmentStore store) {
+        this.store = store;
+    }
+
+    public LendingDecision replay(String id) {
+        DecisionSnapshot saved = store.find(id)
+            .orElseThrow(() -&gt; new NoSuchElementException(id));
+
+        return switch (saved.calculationVersion()) {
+            case GoldLoanCore.VERSION -&gt;
+                GoldLoanCore.evaluate(saved.facts(), saved.policy());
+            default -&gt; throw new IllegalStateException(
+                "Unsupported calculation: " + saved.calculationVersion());
+        };
+    }
+}</code></pre>
+<p>With the original snapshot, the core applies 70% to ₹1,46,560.00. The reconstructed ceiling is ₹1,02,592.00 and the excess is ₹7,408.00. A new assessment at 65% would produce an excess of ₹14,736.00. Comparing the full decision exposes the difference that the outcome alone would hide.</p>
+<p>The switch supports the single calculation version implemented here. Before changing the rules, retain the original implementation and route its version to that code. An unknown version must stop the replay rather than silently use today’s rules.</p>
+<h3>7.8 What needs to be tested?</h3>
+<p>I would verify the one-paisa boundary by calling <code>GoldLoanCore.evaluate</code> directly. Starting Spring for that check would tell me very little about the calculation.</p>
+<p>For the writer, I would do the opposite. I would deliberately make the outbox insert fail, then use a separate database read to check whether the assessment survived. A mock that confirms two method calls cannot establish that both writes participated in one transaction.</p>
+<blockquote>“The lending rule can be checked with values. The transaction boundary has to be checked where the writes happen.”</blockquote>
 </section>
+<!-- To publish a completed section, remove data-draft and hidden here and hidden on its matching contents list item. -->
 <section id="testing" data-draft hidden>
 <h2>08. Testing Without Infrastructure Dependencies</h2>
 <p class="draft">Draft — content to follow.</p>
@@ -1977,7 +2165,7 @@ Snapshots: 1, notifications: 1
 <!-- Remove this note when the article is complete. -->
 <aside class="publication-note" aria-labelledby="further-reading">
 <h2 id="further-reading">Further reading</h2>
-<p>This article is being developed progressively. Upcoming sections will explore Spring Boot integration, automated testing, architectural trade-offs and practical considerations for adopting FC/IS in enterprise applications.</p>
+<p>This article is being developed progressively. Upcoming sections will explore automated testing, architectural trade-offs and practical considerations for adopting FC/IS in enterprise applications.</p>
 </aside>
 </div>
 </div>

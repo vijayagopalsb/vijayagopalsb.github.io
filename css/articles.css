@@ -102,14 +102,14 @@
 }
 
 :is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) figure{text-align:left;margin:20px 0}
-:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) pre{margin:0 0 8px}
+:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21,#spring-boot) pre{margin:0 0 8px}
 :is(#service-classes,#core-and-shell,#pure-functions,#side-effects) ul{padding-left:1.4em;margin:0 0 20px}
-:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) h3{margin:32px 0 12px}
-:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) table{width:100%;table-layout:fixed;border-collapse:collapse;line-height:1.5;margin:24px 0}
-:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) :is(th,td){border:1px solid #dce2dd;padding:clamp(8px,2vw,14px);text-align:left;vertical-align:top}
-:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) th{background:#f2f6f3}
-:is(#introduction,#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21) blockquote{border-left:2px solid #8daa8c;background:#f2f6f3;margin:22px 0;padding:16px 20px}
-:is(#service-classes,#pure-functions,#side-effects,#java-21) .example-note{font:italic 15px/1.6 Arial,sans-serif;color:#496657}
+:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21,#spring-boot) h3{margin:32px 0 12px}
+:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21,#spring-boot) table{width:100%;table-layout:fixed;border-collapse:collapse;line-height:1.5;margin:24px 0}
+:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21,#spring-boot) :is(th,td){border:1px solid #dce2dd;padding:clamp(8px,2vw,14px);text-align:left;vertical-align:top}
+:is(#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21,#spring-boot) th{background:#f2f6f3}
+:is(#introduction,#service-classes,#core-and-shell,#pure-functions,#side-effects,#java-21,#spring-boot) blockquote{border-left:2px solid #8daa8c;background:#f2f6f3;margin:22px 0;padding:16px 20px}
+:is(#service-classes,#pure-functions,#side-effects,#java-21,#spring-boot) .example-note{font:italic 15px/1.6 Arial,sans-serif;color:#496657}
 :is(#service-classes,#pure-functions) .assessment{margin:24px 0;padding:16px clamp(12px,3vw,24px);background:#f2f6f3;line-height:1.5}
 :is(#service-classes,#pure-functions) .assessment dt{font-weight:600}
 :is(#service-classes,#pure-functions) .assessment dd{margin:2px 0 0;font-variant-numeric:tabular-nums}
@@ -132,7 +132,7 @@
   :is(#core-and-shell,#side-effects) .phase{grid-template-columns:1fr;padding:14px 16px}
   :is(#core-and-shell,#pure-functions,#side-effects,#java-21) .comparison{font-size:16px}
 }
-:is(#pure-functions,#side-effects,#java-21) > pre{margin:20px 0}
+:is(#pure-functions,#side-effects,#java-21,#spring-boot) > pre{margin:20px 0}
 #pure-functions .comparison{table-layout:auto}
 #pure-functions .comparison td{white-space:nowrap}
 #side-effects #effects-description{margin:6px auto 16px;color:#495650;max-width:60ch}
