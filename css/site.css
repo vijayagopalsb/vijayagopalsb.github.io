@@ -106,7 +106,12 @@
 .paytrack-flow .branches .node::before{content:"";position:absolute;right:100%;top:50%;width:23px;height:calc(50% + 8px);border:solid #496657;border-width:1px 0 0 1px}
 .paytrack-flow .branches .node:last-child::before{top:auto;bottom:50%;border-width:0 0 1px 1px;border-style:dashed}
 .paytrack-flow figcaption{margin-top:14px;color:#496657;font-style:italic}
+.ospyn-flow ol{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:24px;list-style:none;margin:0;padding:0}
+.ospyn-flow .node{display:grid;align-items:center;color:#204d3d;padding:12px;text-align:center}
+.ospyn-flow .node+.node::before{content:"";position:absolute;right:100%;width:24px;border-top:1px solid #496657}
 @media(max-width:976px){
+  .ospyn-flow ol{grid-auto-flow:row;gap:16px}
+  .ospyn-flow .node+.node::before{bottom:100%;right:50%;width:0;height:16px;border-left:1px solid #496657;border-top:0}
   .paytrack-flow .steps{grid-template-columns:1fr;gap:24px}
   .paytrack-flow .event::before,.paytrack-flow .event::after{top:auto;bottom:100%;left:16px;width:0;height:24px;border:0;border-left:1px solid #496657}
   .paytrack-flow .event::after{top:100%;bottom:auto;height:calc(24px + 1px)}
